@@ -587,13 +587,14 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
           : (prevIndicatorSet.has(label) ? ((cachedIndicatorVolumes?.[label]) ?? null) : null);
         return renderIndicatorVolumeRow(label, on, volume, selectedUnit, choice);
       }).join("");
-      // The log's unit heads the amounts, beside "Type"; an amount in it
-      // shows it after the number.
+      // One grid of three columns: types, amounts and units. The log's unit
+      // heads the units, which each amount shows after its number.
       return `<div class="sheet-indicator-row sheet-indicator-amounts">
         <div class="indicator-amount-fields">
           <div class="indicator-amount-headings">
             <span class="field-label" aria-hidden="true">Type</span>
-            <span class="indicator-unit-field">${unitField}</span>
+            <span class="field-label indicator-amount-heading" aria-hidden="true">Amount</span>
+            <span class="indicator-unit-field"><label for="log-metric-unit" class="sr-only">Unit</label>${unitSelect}</span>
           </div>
           <div class="indicator-rows">${rows}</div>
         </div>

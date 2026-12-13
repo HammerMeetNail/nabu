@@ -114,3 +114,36 @@ test('editing a feed keeps Update and Cancel in view, and Remove log above them'
   await sheet.locator('.sheet-cancel-btn').click();
   await expect(sheet).toHaveCount(0);
 });
+
+test('on an iPhone 17 Pro the sheet lines up: one column of types, and fields share their edges', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  const feed = await setupFeed(page);
+  await page.locator(`.home-chore-card[data-home-chore-id="${feed.id}"]`).click();
+  const sheet = page.locator('.bottom-sheet');
+  await expect(sheet.locator('.recent-entry-chip')).toHaveCount(2);
+  const box = selector => sheet.locator(selector).evaluateAll(els => els.map(el => {
+    const r = el.getBoundingClientRect();
+    return { left: Math.round(r.left), right: Math.round(r.right) };
+  }));
+  // Every type is as wide as the widest.
+  const types = await box('.indicator-row .log-chip');
+  expect(types).toHaveLength(3);
+  expect(new Set(types.map(t => `${t.left}-${t.right}`)).size).toBe(1);
+  // When, each amount, the food and the follow-up start at one left edge,
+  // just right of the types.
+  const lefts = [
+    ...(await box('#log-when')), ...(await box('.indicator-row .number-input:not([hidden])')),
+    ...(await box('.indicator-choice-select')), (await box('#followup-days'))[0],
+  ].map(b => b.left);
+  expect(new Set(lefts).size).toBe(1);
+  expect(lefts[0]).toBeGreaterThan(types[0].right);
+  // The unit choice, the food, the last follow-up choice and the note end at
+  // one right edge, and each amount's unit is under the unit choice.
+  const unit = (await box('#log-metric-unit'))[0];
+  const rights = [unit, ...(await box('.indicator-choice-select')), ...(await box('#followup-mins')), ...(await box('#log-note'))].map(b => b.right);
+  expect(new Set(rights).size).toBe(1);
+  for (const label of (await box('.indicator-own-unit')).filter(b => b.right > b.left)) {
+    expect(label.left).toBeGreaterThanOrEqual(unit.left);
+    expect(label.right).toBeLessThanOrEqual(unit.right);
+  }
+});
