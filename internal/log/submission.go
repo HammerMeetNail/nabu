@@ -26,6 +26,7 @@ type CreateInput struct {
 	// Omitted when empty, so a submission without one keeps the digest it
 	// had before types had their own units.
 	IndicatorAmounts                            map[string]TypedAmount `json:",omitempty"`
+	IndicatorChoices                            map[string]string      `json:",omitempty"`
 	Date, CompletedAt                           *time.Time
 	SlotHour, VolumeML, Rating, DurationSeconds *int
 	IdempotencyKey                              string `json:"-"`
@@ -42,6 +43,9 @@ func (in CreateInput) fingerprint() (string, error) {
 	}
 	if len(in.IndicatorAmounts) == 0 {
 		in.IndicatorAmounts = nil
+	}
+	if len(in.IndicatorChoices) == 0 {
+		in.IndicatorChoices = nil
 	}
 	if in.CompletedAt != nil {
 		t := in.CompletedAt.UTC()

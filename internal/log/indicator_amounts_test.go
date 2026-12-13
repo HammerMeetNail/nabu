@@ -33,7 +33,7 @@ type feedFixture struct {
 }
 
 // newFeedFixture makes a household (owner 1) with a Feed Baby whose solids
-// are counted in bites, whose snack has no amount and whose breast is hidden.
+// are counted in bites and picked from banana and avocado, whose snack has no amount and whose breast is hidden.
 func newFeedFixture(t *testing.T, store chorelog.Store) feedFixture {
 	t.Helper()
 	ctx := context.Background()
@@ -48,7 +48,7 @@ func newFeedFixture(t *testing.T, store chorelog.Store) feedFixture {
 		IndicatorLabels:   []string{formula, breast, solids, snack},
 		IndicatorDefaults: []string{formula},
 		IndicatorOptions: map[string]chore.IndicatorOption{
-			breast: {Hidden: true}, solids: {Unit: "bites"}, snack: {NoAmount: true},
+			breast: {Hidden: true}, solids: {Unit: "bites", Choices: []string{"banana", "avocado"}}, snack: {NoAmount: true},
 		},
 	})
 	if err != nil {

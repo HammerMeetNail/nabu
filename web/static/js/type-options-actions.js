@@ -4,6 +4,7 @@ import { registerActions } from "./actions.js";
 import { state } from "./app-core.js";
 import { amountInputValue } from "./metrics.js";
 import { setNumberInputEnabled, syncNumberInput } from "./number-input.js";
+import { renderChoicesField } from "./type-options.js";
 
 registerActions("change", {
   // A hidden type can't be preselected.
@@ -24,8 +25,19 @@ function setAmount(input, value, enabled) {
 }
 
 registerActions("click", {
+  // Opens a type's choices field in Manage.
+  "show-type-choices": (event, el) => {
+    event.preventDefault();
+    const add = el.closest(".indicator-choices-add");
+    const row = add?.closest(".indicator-chip-row");
+    if (!add || !row) return;
+    const label = row.querySelector(".indicator-label-input")?.value.trim() || "";
+    add.outerHTML = renderChoicesField(label, { open: true });
+    row.querySelector(".indicator-choices-input")?.focus();
+  },
   // A recent entry sets the sheet's types to its own, and each type's amount
-  // to the entry's (an own-unit amount only while the type keeps that unit).
+  // and choice to the entry's (an own-unit amount only while the type keeps
+  // that unit).
   "apply-recent-entry": (event, el) => {
     event.preventDefault();
     const sheet = el.closest(".bottom-sheet");
@@ -47,6 +59,12 @@ registerActions("click", {
         const recorded = entry.indicatorAmounts?.[label];
         const unit = own.closest(".indicator-own-field")?.dataset.unit;
         setAmount(own, on && recorded?.unit === unit ? String(recorded.amount) : "", on);
+      }
+      const choice = row?.querySelector(".indicator-choice-select");
+      if (choice) {
+        const picked = entry.indicatorChoices?.[label];
+        choice.value = on && [...choice.options].some(o => o.value === picked) ? picked : "";
+        choice.disabled = !on;
       }
     });
     sheet.querySelectorAll(".recent-entry-chip").forEach(chip => chip.classList.toggle("volume-recent-chip--active", chip === el));

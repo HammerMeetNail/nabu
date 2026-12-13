@@ -145,7 +145,8 @@ final class AppEnvironment {
                 createdBy: nil, createdAt: now,
                 indicatorLabels: ["Formula", "Breast", "Solids"],
                 indicatorDefaults: ["Formula"],
-                hasVolumeML: true
+                hasVolumeML: true,
+                indicatorOptions: ["Solids": IndicatorOption(choices: ["banana", "avocado"])]
             ),
             Chore(
                 id: 5, householdId: 1, name: "Take Vitamins", icon: "💊",
@@ -673,8 +674,8 @@ final class ReviewUITestResponses {
             if query.first(where: { $0.name == "choreId" })?.value == "4" {
                 return try json(RecentAmountsResponse(amounts: [120,90,60], entries: [
                     RecentEntry(indicators: ["Formula"], indicatorVolumes: ["Formula": 120], indicatorAmounts: nil),
-                    RecentEntry(indicators: ["Formula", "Solids"], indicatorVolumes: ["Formula": 90],
-                                indicatorAmounts: ["Solids": TypedAmount(amount: 3, unit: "bites")]),
+                    RecentEntry(indicators: ["Formula", "Solids"], indicatorVolumes: ["Formula": 90, "Solids": 40],
+                                indicatorAmounts: nil, indicatorChoices: ["Solids": "banana"]),
                 ]))
             }
             return try json(RecentAmountsResponse(amounts: [120,90,60]))

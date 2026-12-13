@@ -4,7 +4,7 @@ import { apiFetch } from "./api.js";
 import { isVolumeMetric, formatAmount, amountUnitOptions, amountInputValue } from './metrics.js';
 import { escapeHTML, volumeOptions, formatVolume } from "./utils.js";
 import { renderNumberInput } from './number-input.js';
-import { renderRecentEntries, sheetTypes, typeAmount } from './type-options.js';
+import { renderRecentEntries, sheetTypes, typeAmount, typeChoices } from './type-options.js';
 
 // Gear (cog) icon for the "manage chore" action — matches the gear used by
 // the Settings tab (web/templates/index.html), not a sun/asterisk shape.
@@ -480,27 +480,40 @@ function renderIndicatorChip(label, on) {
   return `<button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>`;
 }
 
+// A type with choices ("banana" for solids) picks one on a line of its own
+// under the type and its amount. Like an amount, it's off until the type is
+// selected.
+function renderIndicatorChoice(label, on, choices, picked) {
+  if (!choices?.length) return "";
+  const options = [`<option value="">Choose…</option>`].concat(choices.map(choice =>
+    `<option value="${escapeHTML(choice)}"${choice === picked ? " selected" : ""}>${escapeHTML(choice)}</option>`));
+  return `<select class="select-input indicator-choice-select" data-indicator="${escapeHTML(label)}" aria-label="${escapeHTML(label)} choice"${on ? "" : " disabled"}>${options.join("")}</select>`;
+}
+
 // A type with its own unit ("4 bites" of solids): its amount sits beside it
 // with that unit, apart from the amounts in the log's unit.
-function renderIndicatorOwnRow(label, on, amount, unit) {
+function renderIndicatorOwnRow(label, on, amount, unit, choice = "") {
   return `<div class="indicator-row">
     ${renderIndicatorChip(label, on)}
     <div class="indicator-own-field" data-unit="${escapeHTML(unit)}">
       ${renderNumberInput({className: 'indicator-own-amount', label: `${label} amount in ${unit}`, pickerLabel: `Choose ${label} amount`, indicator: label, unit, value: amount ?? '', disabled: !on})}
       <span class="indicator-own-unit">${escapeHTML(unit)}</span>
     </div>
+    ${choice}
   </div>`;
 }
 
-// A type logged without an amount.
-function renderIndicatorChipRow(label, on) {
+// A type logged without an amount, with its choices if it has any.
+function renderIndicatorChipRow(label, on, choice = "") {
+  if (choice) return `<div class="indicator-row indicator-row--choice-only">${renderIndicatorChip(label, on)}${choice}</div>`;
   return `<div class="indicator-row indicator-row--no-amount">${renderIndicatorChip(label, on)}</div>`;
 }
 
-function renderIndicatorVolumeRow(label, on, selectedML = null, unit = "mL") {
+function renderIndicatorVolumeRow(label, on, selectedML = null, unit = "mL", choice = "") {
   return `<div class="indicator-row">
     <button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>
     ${renderNumberInput({className: 'indicator-volume-select', label: `${label} amount`, pickerLabel: `Choose ${label} amount`, indicator: label, unit, value: amountInputValue(selectedML, unit), disabled: !on})}
+    ${choice}
   </div>`;
 }
 
@@ -551,17 +564,23 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
         // previous log; a cached volume for any other label (e.g. from an
         // older log or a recent-chip fill) must never be shown.
         const amount = typeAmount(chore, label, log);
-        if (amount.kind === "none") return renderIndicatorChipRow(label, on);
+        // A new log starts from the previous one's choice, while the type
+        // still offers it.
+        const choices = typeChoices(chore, label, log);
+        const picked = log ? log.indicatorChoices?.[label]
+          : (prevIndicatorSet.has(label) ? opts.cachedIndicatorChoices?.[label] : null);
+        const choice = renderIndicatorChoice(label, on, choices, choices.includes(picked) ? picked : "");
+        if (amount.kind === "none") return renderIndicatorChipRow(label, on, choice);
         if (amount.kind === "own") {
           // An own-unit amount doesn't depend on the log's unit; a new log
           // starts from the previous one only while the type keeps its unit.
           const recorded = log ? log.indicatorAmounts?.[label]
             : (prevIndicatorSet.has(label) ? opts.cachedIndicatorAmounts?.[label] : null);
-          return renderIndicatorOwnRow(label, on, recorded?.unit === amount.unit ? recorded.amount : null, amount.unit);
+          return renderIndicatorOwnRow(label, on, recorded?.unit === amount.unit ? recorded.amount : null, amount.unit, choice);
         }
         const volume = log ? (logIndicatorVolumes[label] ?? null)
           : (prevIndicatorSet.has(label) ? ((cachedIndicatorVolumes?.[label]) ?? null) : null);
-        return renderIndicatorVolumeRow(label, on, volume, selectedUnit);
+        return renderIndicatorVolumeRow(label, on, volume, selectedUnit, choice);
       }).join("");
       return `<div class="sheet-indicator-row sheet-indicator-amounts">
         <div class="indicator-amount-fields">

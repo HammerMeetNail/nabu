@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/HammerMeetNail/nabu/internal/audit"
@@ -135,26 +136,48 @@ func validateIndicatorAmounts(amounts map[string]TypedAmount, indicatorVolumes m
 	return nil
 }
 
-// keepSelectedAmounts drops the own-unit amounts of types the log doesn't
-// have: a type taken off a log takes its amount with it.
-func keepSelectedAmounts(amounts map[string]TypedAmount, indicators []string) map[string]TypedAmount {
+// validateIndicatorChoices checks the choices a log records: at most one per
+// type, a type's label, and a choice of 1-30 characters without control
+// characters. A choice need not be one the type still offers: a log queued
+// offline keeps what was picked.
+func validateIndicatorChoices(choices map[string]string) error {
+	if len(choices) > maxIndicators {
+		return fmt.Errorf("%w: too many indicator choices", ErrInvalidInput)
+	}
+	for label, choice := range choices {
+		if utf8.RuneCountInString(label) == 0 || utf8.RuneCountInString(label) > maxIndicatorRunes {
+			return fmt.Errorf("%w: indicator choice labels must each be 1-%d characters", ErrInvalidInput, maxIndicatorRunes)
+		}
+		if n := utf8.RuneCountInString(strings.TrimSpace(choice)); n == 0 || n > chore.MaxTypeChoiceRunes {
+			return fmt.Errorf("%w: indicator choices must each be 1-%d characters", ErrInvalidInput, chore.MaxTypeChoiceRunes)
+		}
+		if strings.IndexFunc(choice, unicode.IsControl) >= 0 {
+			return fmt.Errorf("%w: indicator choice contains invalid characters", ErrInvalidInput)
+		}
+	}
+	return nil
+}
+
+// keepSelected drops the own-unit amounts or choices of types the log
+// doesn't have: a type taken off a log takes them with it.
+func keepSelected[V any](values map[string]V, indicators []string) map[string]V {
 	selected := map[string]bool{}
 	for _, label := range indicators {
 		selected[label] = true
 	}
-	var out map[string]TypedAmount
-	for label, amount := range amounts {
+	var out map[string]V
+	for label, value := range values {
 		if selected[label] {
 			if out == nil {
-				out = map[string]TypedAmount{}
+				out = map[string]V{}
 			}
-			out[label] = amount
+			out[label] = value
 		}
 	}
 	return out
 }
 
-func sameAmounts(a, b map[string]TypedAmount) bool {
+func sameAmounts[V comparable](a, b map[string]V) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -237,6 +260,9 @@ func (s *Service) LogChoreIdempotent(ctx context.Context, input CreateInput) (Ch
 	if err := validateIndicatorAmounts(input.IndicatorAmounts, input.IndicatorVolumes); err != nil {
 		return ChoreLog{}, false, err
 	}
+	if err := validateIndicatorChoices(input.IndicatorChoices); err != nil {
+		return ChoreLog{}, false, err
+	}
 	if err := s.authorizeSubmission(ctx, input); err != nil {
 		return ChoreLog{}, false, err
 	}
@@ -261,7 +287,8 @@ func (s *Service) LogChoreIdempotent(ctx context.Context, input CreateInput) (Ch
 	if err != nil {
 		return ChoreLog{}, false, err
 	}
-	entry.IndicatorAmounts = keepSelectedAmounts(input.IndicatorAmounts, entry.Indicators)
+	entry.IndicatorAmounts = keepSelected(input.IndicatorAmounts, entry.Indicators)
+	entry.IndicatorChoices = trimChoices(keepSelected(input.IndicatorChoices, entry.Indicators))
 	entry.IdempotencyKey = input.IdempotencyKey
 	entry.IdempotencyActorID = input.ActorID
 	entry.IdempotencyHash = fingerprint
@@ -336,14 +363,21 @@ func (s *Service) UpdateLog(ctx context.Context, logID int64, householdID int64,
 	if fields.includes("indicators") {
 		finalIndicators = indicators
 	}
-	keptAmounts := keepSelectedAmounts(amounts, finalIndicators)
+	keptAmounts := keepSelected(amounts, finalIndicators)
 	if fields != nil && !fields.includes("indicatorAmounts") && !sameAmounts(keptAmounts, log.IndicatorAmounts) {
-		copyFields := LogFields{}
-		for key, value := range fields {
-			copyFields[key] = value
+		fields = withField(fields, "indicatorAmounts")
+	}
+	// Choices follow the log's types the same way.
+	choices := log.IndicatorChoices
+	if len(patches) > 0 && fields.includes("indicatorChoices") {
+		choices = patches[0].IndicatorChoices
+		if err := validateIndicatorChoices(choices); err != nil {
+			return err
 		}
-		copyFields["indicatorAmounts"] = true
-		fields = copyFields
+	}
+	keptChoices := trimChoices(keepSelected(choices, finalIndicators))
+	if fields != nil && !fields.includes("indicatorChoices") && !sameAmounts(keptChoices, log.IndicatorChoices) {
+		fields = withField(fields, "indicatorChoices")
 	}
 	if len(patches) > 0 && fields.includes("metricUnit") {
 		if patches[0].MetricUnit == nil {
@@ -383,6 +417,7 @@ func (s *Service) UpdateLog(ctx context.Context, logID int64, householdID int64,
 	log.Indicators = indicators
 	log.IndicatorVolumes = indicatorVolumes
 	log.IndicatorAmounts = keptAmounts
+	log.IndicatorChoices = keptChoices
 	log.VolumeML = volumeML
 	log.Rating = rating
 	log.DurationSeconds = durationSeconds
@@ -513,4 +548,20 @@ func (s *Service) GetHistoryLogs(ctx context.Context, householdID int64, start, 
 // whose note or title matches query (case-insensitive substring).
 func (s *Service) SearchHistoryLogs(ctx context.Context, householdID int64, query string, limit int) ([]ChoreLog, error) {
 	return s.store.SearchHistoryLogs(ctx, householdID, query, limit)
+}
+
+// withField returns a copy of fields that also includes name.
+func withField(fields LogFields, name string) LogFields {
+	out := LogFields{name: true}
+	for key, value := range fields {
+		out[key] = value
+	}
+	return out
+}
+
+func trimChoices(choices map[string]string) map[string]string {
+	for label, choice := range choices {
+		choices[label] = strings.TrimSpace(choice)
+	}
+	return choices
 }

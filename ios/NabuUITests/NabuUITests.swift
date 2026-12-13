@@ -1299,6 +1299,31 @@ final class NabuHomeLogFlowUITests: XCTestCase {
         XCTAssertTrue(cell(named: "Feed Baby").waitForExistence(timeout: 5))
     }
 
+    /// A recent feed picks its type's choice too: Solids' food, from the list
+    /// Manage keeps (PWA `feed-baby-food-choices.spec.js`).
+    func testRecentFeedPicksSolidsFood() throws {
+        openLogSheet(forChore: "Feed Baby")
+        let recentFeed = app.buttons["Formula 90 mL + Solids banana 40 mL"]
+        XCTAssertTrue(recentFeed.waitForExistence(timeout: 5))
+        for _ in 0..<8 {
+            if recentFeed.isHittable { break }
+            app.swipeUp()
+        }
+        recentFeed.tap()
+        let food = app.buttons["indicator-choice-picker"]
+        for _ in 0..<8 {
+            if food.exists && food.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(food.exists, "Solids, now on, offers its foods")
+        XCTAssertTrue(food.label.contains("banana") || (food.value as? String) == "banana",
+                      "the recent feed picked banana: \(food.label) \(String(describing: food.value))")
+
+        saveLog()
+
+        XCTAssertTrue(cell(named: "Feed Baby").waitForExistence(timeout: 5))
+    }
+
     /// Every new log shows an undo toast; Undo deletes it and restores the
     /// tile's previous "time ago" (here: never done).
     func testNewLogShowsUndoToastAndUndoRestoresTile() throws {

@@ -87,28 +87,72 @@ func typeAmount(_ chore: Chore, label: String, log: ChoreLog?) -> TypeAmount {
     return .log
 }
 
-/// A recent entry's chip text: "Formula 120 mL + Solids 3 bites".
+/// The choices a sheet offers for a type: the activity's, and the log's own
+/// pick when the type no longer offers it, so an edit never drops it. PWA
+/// `typeChoices`.
+func typeChoices(_ chore: Chore, label: String, log: ChoreLog?) -> [String] {
+    var choices = chore.option(for: label).choices
+    if let picked = log?.indicatorChoices?[label], !picked.isEmpty, !choices.contains(picked) { choices.append(picked) }
+    return choices
+}
+
+/// A type's choices at most (PWA `MAX_CHOICES`), each at most
+/// `maxChoiceLength` characters, as the server checks.
+let maxTypeChoices = 30
+let maxChoiceLength = 30
+
+/// Manage edits a type's choices as text separated by commas (or lines):
+/// trimmed, without empty or repeated ones, within the server's limits. PWA
+/// `parseChoices`.
+func parseChoices(_ text: String) -> [String] {
+    var out: [String] = []
+    var seen = Set<String>()
+    for part in text.split(whereSeparator: { $0 == "," || $0 == "\n" }) {
+        let choice = String(part.trimmingCharacters(in: .whitespaces).prefix(maxChoiceLength))
+            .trimmingCharacters(in: .whitespaces)
+        guard !choice.isEmpty, !seen.contains(choice.lowercased()) else { continue }
+        seen.insert(choice.lowercased())
+        out.append(choice)
+    }
+    return Array(out.prefix(maxTypeChoices))
+}
+
+/// A type as Activity names it: its icon, and its choice if the log has one
+/// ("🥣 banana").
+func typeShortName(_ label: String, log: ChoreLog) -> String {
+    let icon = label.split(separator: " ").first.map(String.init) ?? ""
+    guard let choice = log.indicatorChoices?[label], !choice.isEmpty else { return icon }
+    return "\(icon) \(choice)"
+}
+
+/// A recent entry's chip text: "Formula 120 mL + Solids banana 3 bites".
 func recentEntryText(_ entry: RecentEntry, chore: Chore, volumeUnit: String) -> String {
     entry.indicators.map { label in
+        let name = entry.indicatorChoices?[label].map { "\(label) \($0)" } ?? label
         if let ml = entry.indicatorVolumes?[label] {
-            return "\(label) \(formatChoreAmount(ml, chore: chore, volumeUnit: volumeUnit))"
+            return "\(name) \(formatChoreAmount(ml, chore: chore, volumeUnit: volumeUnit))"
         }
-        if let own = entry.indicatorAmounts?[label] { return "\(label) \(own.amount) \(own.unit)" }
-        return label
+        if let own = entry.indicatorAmounts?[label] { return "\(name) \(own.amount) \(own.unit)" }
+        return name
     }.joined(separator: " + ")
 }
 
 /// What tapping a recent entry sets: its types, and each type's amount as
 /// input text. An amount in the log's unit converts to the sheet's unit; one
-/// in its own unit is kept only while the type still records in that unit.
-/// Every other type's amount is cleared. PWA `apply-recent-entry`.
+/// in its own unit is kept only while the type still records in that unit,
+/// and a choice only while the type still offers it. Every other type's
+/// amount and choice is cleared. PWA `apply-recent-entry`.
 func applyRecentEntry(_ entry: RecentEntry, chore: Chore, labels: [String], unit: String)
-    -> (indicators: [String], volumeTexts: [String: String], ownTexts: [String: String]) {
+    -> (indicators: [String], volumeTexts: [String: String], ownTexts: [String: String], choices: [String: String]) {
     let selected = labels.filter { entry.indicators.contains($0) }
     var volumeTexts: [String: String] = [:]
     var ownTexts: [String: String] = [:]
+    var choices: [String: String] = [:]
     for label in labels {
         let on = selected.contains(label)
+        if on, let picked = entry.indicatorChoices?[label], chore.option(for: label).choices.contains(picked) {
+            choices[label] = picked
+        }
         switch typeAmount(chore, label: label, log: nil) {
         case .log:
             volumeTexts[label] = on ? AmountUnits.inputText(entry.indicatorVolumes?[label], unit: unit) : ""
@@ -122,18 +166,29 @@ func applyRecentEntry(_ entry: RecentEntry, chore: Chore, labels: [String], unit
             break
         }
     }
-    return (selected, volumeTexts, ownTexts)
+    return (selected, volumeTexts, ownTexts, choices)
 }
 
 /// The units Manage offers a type of its own (PWA `TYPE_UNITS`).
 let TYPE_UNITS = ["bites", "spoons", "pieces", "g", "tsp", "tbsp", "pouches"]
 
-/// One of Manage's type rows: its label, whether new logs start with it, and
-/// its settings.
+/// One of Manage's type rows: its label, whether new logs start with it, its
+/// settings, and its choices as typed (`choicesText`, read by
+/// collectTypeSettings) with whether their field is open.
 struct TypeRow: Equatable {
     var label: String
     var isDefault: Bool
     var option: IndicatorOption
+    var choicesText: String = ""
+    var choicesOpen = false
+
+    init(label: String, isDefault: Bool, option: IndicatorOption) {
+        self.label = label
+        self.isDefault = isDefault
+        self.option = option
+        choicesText = option.choices.joined(separator: ", ")
+        choicesOpen = !option.choices.isEmpty
+    }
 
     static func rows(for chore: Chore) -> [TypeRow] {
         chore.indicatorLabels.map {
@@ -144,7 +199,7 @@ struct TypeRow: Equatable {
 
 /// Manage's types as saved: labels, defaults and settings (PWA
 /// `collectTypeSettings`). Empty rows are skipped, a hidden type is never a
-/// default, and only an amount activity's types have units.
+/// default, and only an amount activity's types have units and choices.
 func collectTypeSettings(_ rows: [TypeRow], metricType: String)
     -> (labels: [String], defaults: [String], options: [String: IndicatorOption]) {
     var labels: [String] = [], defaults: [String] = []
@@ -158,6 +213,7 @@ func collectTypeSettings(_ rows: [TypeRow], metricType: String)
         if metricType == "amount" {
             option.noAmount = row.option.noAmount
             option.unit = row.option.noAmount ? "" : row.option.unit
+            option.choices = parseChoices(row.choicesText)
         }
         if !option.isEmpty { options[label] = option }
     }

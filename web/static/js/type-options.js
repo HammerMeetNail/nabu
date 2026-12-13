@@ -1,6 +1,7 @@
 // An activity's types (indicator labels) and their settings: whether a type
-// is offered on new logs, and whether its amount is in the log's unit, its own
-// unit ("bites" for solids) or not recorded. Manage edits them; the log sheet
+// is offered on new logs, whether its amount is in the log's unit, its own
+// unit ("bites" for solids) or not recorded, and a list to pick from when
+// logging it (the foods a baby eats as solids). Manage edits them; the log sheet
 // and its recent entries follow them.
 // Rendering and reading only; type-options-actions.js handles their taps.
 import { formatAmount } from "./metrics.js";
@@ -10,6 +11,11 @@ import { escapeHTML } from "./utils.js";
 // on offer, so editing the activity keeps it.
 export const TYPE_UNITS = ["bites", "spoons", "pieces", "g", "tsp", "tbsp", "pouches"];
 export const NO_AMOUNT = "none";
+
+// A type's choices: at most MAX_CHOICES, each at most MAX_CHOICE_LENGTH
+// characters (as the server checks).
+export const MAX_CHOICES = 30;
+export const MAX_CHOICE_LENGTH = 30;
 
 export function typeOption(chore, label) {
   return chore?.indicatorOptions?.[label] || {};
@@ -42,6 +48,28 @@ export function typeAmount(chore, label, log = null) {
   return { kind: "log" };
 }
 
+// The choices a sheet offers for a type: the activity's, and the log's own
+// pick when the type no longer offers it, so an edit never drops it.
+export function typeChoices(chore, label, log = null) {
+  const choices = [...(typeOption(chore, label).choices || [])];
+  const picked = log?.indicatorChoices?.[label];
+  if (picked && !choices.includes(picked)) choices.push(picked);
+  return choices;
+}
+
+// Manage edits a type's choices as text separated by commas (or lines):
+// trimmed, without empty or repeated ones, within the server's limits.
+export function parseChoices(text) {
+  const out = [], seen = new Set();
+  for (const part of String(text || "").split(/[,\n]/)) {
+    const choice = [...part.trim()].slice(0, MAX_CHOICE_LENGTH).join("").trim();
+    if (!choice || seen.has(choice.toLowerCase())) continue;
+    seen.add(choice.toLowerCase());
+    out.push(choice);
+  }
+  return out.slice(0, MAX_CHOICES);
+}
+
 // ─── Manage ───────────────────────────────────────────────────────────────────
 
 function unitChoices(option) {
@@ -53,9 +81,28 @@ function unitChoices(option) {
     `<option value="${escapeHTML(value)}"${value === selected ? " selected" : ""}>${escapeHTML(text)}</option>`).join("");
 }
 
+// A type's choices in Manage: a field once it has some or they're being
+// added, otherwise a button that opens it, so types without choices stay short.
+export function renderChoicesField(label, { open = false, text = "", hidden = false } = {}) {
+  const name = label ? ` for ${label}` : "";
+  if (!open) {
+    return `<div class="indicator-unit-choice indicator-choices-add${hidden ? " hidden" : ""}">
+        <button type="button" class="indicator-choices-add-btn" data-action="show-type-choices" aria-label="Add choices${escapeHTML(name)}">+ Add choices</button>
+      </div>`;
+  }
+  return `<label class="indicator-unit-choice indicator-choices-choice${hidden ? " hidden" : ""}">
+        <span class="indicator-unit-choice-label">Choices</span>
+        <textarea class="input indicator-choices-input" rows="2" aria-label="Choices${escapeHTML(name)}, separated by commas"
+          placeholder="e.g. banana, avocado, oatmeal" maxlength="1000">${escapeHTML(text)}</textarea>
+      </label>`;
+}
+
 // One type in Manage: its name, whether new logs preselect it ("default") and
-// offer it ("show"), and, for an amount activity, its amount's unit.
-export function renderTypeRow(label, index, { isDefault = false, option = {}, amountMetric = false } = {}) {
+// offer it ("show"), and, for an amount activity, its amount's unit and its
+// choices. choicesText is the choices as typed and choicesOpen whether their
+// field is open, which a re-render keeps.
+export function renderTypeRow(label, index, { isDefault = false, option = {}, amountMetric = false, choicesText = null, choicesOpen = false } = {}) {
+  const text = choicesText ?? (option.choices || []).join(", ");
   const shown = !option.hidden;
   const name = label ? ` for ${label}` : "";
   return `<div class="indicator-chip-row indicator-type-row${shown ? "" : " indicator-type-row--hidden"}" data-index="${index}">
@@ -77,6 +124,7 @@ export function renderTypeRow(label, index, { isDefault = false, option = {}, am
         <span class="indicator-unit-choice-label">Amount</span>
         <select class="select-input indicator-unit-select" aria-label="Amount${escapeHTML(name)}">${unitChoices(option)}</select>
       </label>
+      ${renderChoicesField(label, { open: choicesOpen || !!text, text, hidden: !amountMetric })}
     </div>`;
 }
 
@@ -86,21 +134,27 @@ export function readTypeRows(root) {
   return [...root.querySelectorAll("#indicator-labels-list .indicator-chip-row")].map(row => {
     const shown = row.querySelector(".indicator-shown-toggle")?.checked ?? true;
     const unit = row.querySelector(".indicator-unit-select")?.value || "";
+    const choicesInput = row.querySelector(".indicator-choices-input");
+    const choicesText = choicesInput?.value || "";
     const option = {};
     if (!shown) option.hidden = true;
     if (unit === NO_AMOUNT) option.noAmount = true;
     else if (unit) option.unit = unit;
+    const choices = parseChoices(choicesText);
+    if (choices.length) option.choices = choices;
     return {
       label: row.querySelector(".indicator-label-input")?.value || "",
       isDefault: !!row.querySelector("[data-action='toggle-indicator-default']")?.checked,
       option,
+      choicesText,
+      choicesOpen: !!choicesInput,
     };
   });
 }
 
 // Reads Manage's types for saving: their labels, defaults and settings.
 // Settings go only to labels that have any; a shown type in the activity's
-// unit has none, and only an amount activity's types have units.
+// unit has none, and only an amount activity's types have units and choices.
 export function collectTypeSettings(root, metricType) {
   const indicatorLabels = [], indicatorDefaults = [], indicatorOptions = {};
   for (const row of readTypeRows(root)) {
@@ -111,6 +165,7 @@ export function collectTypeSettings(root, metricType) {
     const option = row.option.hidden ? { hidden: true } : {};
     if (metricType === "amount" && row.option.noAmount) option.noAmount = true;
     if (metricType === "amount" && row.option.unit) option.unit = row.option.unit;
+    if (metricType === "amount" && row.option.choices) option.choices = row.option.choices;
     if (Object.keys(option).length) indicatorOptions[label] = option;
   }
   return { indicatorLabels, indicatorDefaults, indicatorOptions };
@@ -119,18 +174,20 @@ export function collectTypeSettings(root, metricType) {
 // ─── Log sheet: recent entries ────────────────────────────────────────────────
 
 function entryPart(label, entry, chore, volumeUnit) {
-  if (entry.indicatorVolumes?.[label] != null) return `${label} ${formatAmount(entry.indicatorVolumes[label], chore, volumeUnit)}`;
+  const choice = entry.indicatorChoices?.[label];
+  const name = choice ? `${label} ${choice}` : label;
+  if (entry.indicatorVolumes?.[label] != null) return `${name} ${formatAmount(entry.indicatorVolumes[label], chore, volumeUnit)}`;
   const own = entry.indicatorAmounts?.[label];
-  if (own) return `${label} ${own.amount} ${own.unit}`;
-  return label;
+  if (own) return `${name} ${own.amount} ${own.unit}`;
+  return name;
 }
 
 export function entryText(entry, chore, volumeUnit) {
   return (entry.indicators || []).map(label => entryPart(label, entry, chore, volumeUnit)).join(" + ");
 }
 
-// A type activity's recent entries: each sets the sheet's types and amounts
-// to one of its latest distinct logs.
+// A type activity's recent entries: each sets the sheet's types, amounts and
+// choices to one of its latest distinct logs.
 export function renderRecentEntries(chore, entries, volumeUnit) {
   if (!entries?.length) return "";
   return `<p class="field-label">Recent</p><div class="chip-list">${entries.map((entry, i) =>

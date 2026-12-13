@@ -10,6 +10,9 @@ type Patch struct {
 	// IndicatorAmounts replaces the log's own-unit amounts when Fields
 	// includes "indicatorAmounts".
 	IndicatorAmounts map[string]TypedAmount
+	// IndicatorChoices replaces the log's choices when Fields includes
+	// "indicatorChoices".
+	IndicatorChoices map[string]string
 	ActorID          int64
 	Fields           LogFields
 }
@@ -39,6 +42,9 @@ func mergeLog(existing, next ChoreLog, fields LogFields) ChoreLog {
 	}
 	if fields.includes("indicatorAmounts") {
 		existing.IndicatorAmounts = next.IndicatorAmounts
+	}
+	if fields.includes("indicatorChoices") {
+		existing.IndicatorChoices = next.IndicatorChoices
 	}
 	if fields.includes("volumeML") {
 		existing.VolumeML = next.VolumeML

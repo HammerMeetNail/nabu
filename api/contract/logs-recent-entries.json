@@ -17,6 +17,9 @@
             "unit": "bites"
           }
         },
+        "indicatorChoices": {
+          "🥣 solids": "banana"
+        },
         "indicatorVolumes": {
           "🍼 formula": 90
         },

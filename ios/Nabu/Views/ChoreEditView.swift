@@ -309,7 +309,8 @@ struct ChoreEditView: View {
     }
 
     /// A type's row: its label, "default", show or hide, remove, and for an
-    /// amount activity the unit its amount is in (PWA `renderTypeRow`).
+    /// amount activity the unit its amount is in and its choices (PWA
+    /// `renderTypeRow`).
     @ViewBuilder
     private func typeRowView(_ idx: Int) -> some View {
         let row = typeRows[idx]
@@ -367,6 +368,23 @@ struct ChoreEditView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("type-unit-picker")
+                // A list to pick from when logging ("banana, avocado" for
+                // solids). A type without one offers to add it.
+                if row.choicesOpen {
+                    TextField("e.g. banana, avocado, oatmeal", text: Binding(
+                        get: { typeRows[idx].choicesText },
+                        set: { typeRows[idx].choicesText = $0 }
+                    ), axis: .vertical)
+                    .lineLimit(1...4)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Choices for \(row.label), separated by commas")
+                    .accessibilityIdentifier("type-choices-field")
+                } else {
+                    Button("+ Add choices") { typeRows[idx].choicesOpen = true }
+                        .font(.subheadline)
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("type-add-choices")
+                }
             }
         }
     }

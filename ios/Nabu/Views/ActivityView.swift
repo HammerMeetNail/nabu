@@ -202,7 +202,8 @@ struct HistoryListView: View {
                 indicatorVolumes: pending.indicatorVolumes.isEmpty ? nil : pending.indicatorVolumes,
                 title: pending.title, rating: pending.rating,
                 subject: pending.subject, metricUnit: pending.metricUnit,
-                indicatorAmounts: pending.indicatorAmounts.isEmpty ? nil : pending.indicatorAmounts
+                indicatorAmounts: pending.indicatorAmounts.isEmpty ? nil : pending.indicatorAmounts,
+                indicatorChoices: pending.indicatorChoices.isEmpty ? nil : pending.indicatorChoices
             )
         }
     }
@@ -323,21 +324,22 @@ struct HistoryListView: View {
                         }
                         // Types with an amount show it, in the log's unit or
                         // their own ("🥣 4 bites"); the rest show their icon.
+                        // Each also names its choice ("🥣 banana 4 bites").
                         let volKeys = Set(log.indicatorVolumes?.keys.map { $0 } ?? [])
                             .union(log.indicatorAmounts?.keys.map { $0 } ?? [])
                         if volKeys.isEmpty, let volume = log.volumeML {
                             Text("· \(formatChoreAmount(volume, chore: chore, volumeUnit: unit, metricUnit: log.metricUnit))")
                         }
                         let volParts = (log.indicatorVolumes ?? [:]).sorted(by: { $0.key < $1.key }).map { k, v in
-                            "\(k.split(separator: " ").first ?? "") \(formatChoreAmount(v, chore: chore, volumeUnit: unit, metricUnit: log.metricUnit))"
+                            "\(typeShortName(k, log: log)) \(formatChoreAmount(v, chore: chore, volumeUnit: unit, metricUnit: log.metricUnit))"
                         } + (log.indicatorAmounts ?? [:]).sorted(by: { $0.key < $1.key }).map { k, a in
-                            "\(k.split(separator: " ").first ?? "") \(a.amount) \(a.unit)"
+                            "\(typeShortName(k, log: log)) \(a.amount) \(a.unit)"
                         }
                         if !volParts.isEmpty {
                             Text("· \(volParts.joined(separator: " "))")
                         }
                         ForEach(log.indicators.filter { !volKeys.contains($0) }, id: \.self) { indicator in
-                            Text(indicator.split(separator: " ").first.map(String.init) ?? "")
+                            Text(typeShortName(indicator, log: log))
                         }
                         if let rating = log.rating, rating > 0 {
                             Text("· ★\(String(format: "%.1f", Double(rating) / 10))")

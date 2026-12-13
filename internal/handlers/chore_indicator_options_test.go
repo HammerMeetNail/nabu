@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,7 +53,7 @@ func TestChoreIndicatorOptions(t *testing.T) {
 		t.Fatalf("options = %+v", created.IndicatorOptions)
 	}
 	for label, opt := range want {
-		if created.IndicatorOptions[label] != opt {
+		if !reflect.DeepEqual(created.IndicatorOptions[label], opt) {
 			t.Fatalf("%s = %+v, want %+v", label, created.IndicatorOptions[label], opt)
 		}
 	}
@@ -81,9 +82,20 @@ func TestChoreIndicatorOptions(t *testing.T) {
 		t.Fatalf("replace: %d %+v %s", code, updated.IndicatorOptions, body)
 	}
 
+	// A type's choices are trimmed and repeats dropped, in their order.
+	code, updated, body = choreRequest(t, handler, http.MethodPatch, id, `{"indicatorOptions":{"🥣 solids":{"unit":"bites","choices":[" banana ","avocado","Banana","oatmeal"]}}}`, sessionID, authed)
+	if code != http.StatusOK || !reflect.DeepEqual(updated.IndicatorOptions["🥣 solids"].Choices, []string{"banana", "avocado", "oatmeal"}) {
+		t.Fatalf("choices: %d %+v %s", code, updated.IndicatorOptions, body)
+	}
+	// Choices alone are a setting.
+	code, updated, body = choreRequest(t, handler, http.MethodPatch, id, `{"indicatorOptions":{"🥣 solids":{"choices":["pear"]}}}`, sessionID, authed)
+	if code != http.StatusOK || !reflect.DeepEqual(updated.IndicatorOptions["🥣 solids"], chore.IndicatorOption{Choices: []string{"pear"}}) {
+		t.Fatalf("choices alone: %d %+v %s", code, updated.IndicatorOptions, body)
+	}
+
 	// An activity without an amount keeps only "hidden".
-	code, updated, body = choreRequest(t, handler, http.MethodPatch, id, `{"metricType":"none","indicatorOptions":{"🥣 solids":{"unit":"g","hidden":true}}}`, sessionID, authed)
-	if code != http.StatusOK || updated.IndicatorOptions["🥣 solids"] != (chore.IndicatorOption{Hidden: true}) {
+	code, updated, body = choreRequest(t, handler, http.MethodPatch, id, `{"metricType":"none","indicatorOptions":{"🥣 solids":{"unit":"g","hidden":true,"choices":["pear"]}}}`, sessionID, authed)
+	if code != http.StatusOK || !reflect.DeepEqual(updated.IndicatorOptions["🥣 solids"], chore.IndicatorOption{Hidden: true}) {
 		t.Fatalf("no metric: %d %+v %s", code, updated.IndicatorOptions, body)
 	}
 
@@ -93,6 +105,10 @@ func TestChoreIndicatorOptions(t *testing.T) {
 		"long unit":          `{"indicatorOptions":{"🥣 solids":{"unit":"thirteen-char"}}}`,
 		"control unit":       `{"indicatorOptions":{"🥣 solids":{"unit":"g\u0000"}}}`,
 		"label not sent":     `{"indicatorLabels":["🍼 formula"],"indicatorOptions":{"🥣 solids":{"hidden":true}}}`,
+		"empty choice":       `{"indicatorOptions":{"🥣 solids":{"choices":["pear","  "]}}}`,
+		"long choice":        `{"indicatorOptions":{"🥣 solids":{"choices":["` + strings.Repeat("a", 31) + `"]}}}`,
+		"control choice":     `{"indicatorOptions":{"🥣 solids":{"choices":["pe\u0000ar"]}}}`,
+		"too many choices":   `{"indicatorOptions":{"🥣 solids":{"choices":[` + strings.Repeat(`"x",`, 30) + `"y"]}}}`,
 	} {
 		if code, _, body := choreRequest(t, handler, http.MethodPatch, id, req, sessionID, authed); code != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", name, code, body)

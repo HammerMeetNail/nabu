@@ -41,6 +41,8 @@ struct LogSheet: View {
     @State private var recentEntries: [RecentEntry] = []
     /// Amounts of types with their own unit ("bites"), as typed.
     @State private var ownAmountTexts: [String: String] = [:]
+    /// What's picked from each type's choices ("banana" for solids).
+    @State private var choiceSelections: [String: String] = [:]
     @FocusState private var focusedAmount: String?
     @State private var amountText = ""
     @State private var indicatorAmountTexts: [String: String] = [:]
@@ -289,9 +291,34 @@ struct LogSheet: View {
     /// PWA's do at 200% zoom: side by side they only fit by wrapping mid-word.
     private var stacksRows: Bool { dynamicTypeSize.isAccessibilitySize }
 
-    /// A type's chip and, when it's on, its amount: side by side, or the
-    /// amount under the chip.
+    /// A type's chip and, when it's on, its amount, side by side or the amount
+    /// under the chip, then its choices if it has any.
     private func typeRow(_ label: String, isOn: Bool, stacked: Bool) -> some View {
+        let choices = typeChoices(chore, label: label, log: log)
+        return VStack(alignment: .leading, spacing: 8) {
+            typeAmountRow(label, isOn: isOn, stacked: stacked)
+            if isOn && !choices.isEmpty {
+                choicePicker(label, choices: choices)
+            }
+        }
+    }
+
+    /// A type's choice, picked from a menu (PWA `.indicator-choice-select`).
+    private func choicePicker(_ label: String, choices: [String]) -> some View {
+        Picker(selection: Binding(
+            get: { choiceSelections[label] ?? "" },
+            set: { choiceSelections[label] = $0.isEmpty ? nil : $0 }
+        )) {
+            Text("Choose…").tag("")
+            ForEach(choices, id: \.self) { choice in Text(verbatim: choice).tag(choice) }
+        } label: {
+            Text("\(label) choice")
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("indicator-choice-picker")
+    }
+
+    private func typeAmountRow(_ label: String, isOn: Bool, stacked: Bool) -> some View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             Button {
@@ -421,6 +448,7 @@ struct LogSheet: View {
         selectedIndicators = applied.indicators
         indicatorAmountTexts.merge(applied.volumeTexts) { _, new in new }
         ownAmountTexts.merge(applied.ownTexts) { _, new in new }
+        choiceSelections = applied.choices
     }
 
     private var recentVolumeChips: some View {
@@ -509,6 +537,7 @@ struct LogSheet: View {
             selectedIndicators = log.indicators
             indicatorVolumes = log.indicatorVolumes ?? [:]
             ownAmountTexts = (log.indicatorAmounts ?? [:]).mapValues { String($0.amount) }
+            choiceSelections = log.indicatorChoices ?? [:]
             volumeML = log.volumeML
             durationSeconds = log.durationSeconds
             selectedSubject = log.subject
@@ -539,6 +568,10 @@ struct LogSheet: View {
                     if typeAmount(chore, label: label, log: nil) == .own(recorded.unit) { own[label] = String(recorded.amount) }
                 }
                 ownAmountTexts = own
+                // So does its choice, while the type still offers it.
+                choiceSelections = (latestLog.indicatorChoices ?? [:]).filter {
+                    selectedIndicators.contains($0.key) && chore.option(for: $0.key).choices.contains($0.value)
+                }
             } else {
                 selectedIndicators = chore.indicatorDefaults.filter { sheetLabels.contains($0) }
                 volumeML = initialAmountForNewLog(chore, latestLogs: state.latestLogs, unit: selectedUnit)
@@ -640,6 +673,8 @@ struct LogSheet: View {
         let indicatorVolumes = indicatorAmountTexts.filter { logTypes.contains($0.key) }.compactMapValues { AmountUnits.storedAmount($0, unit: selectedUnit) }
         var ownAmounts: [String: TypedAmount] = [:]
         for (label, text, unit) in ownTexts { ownAmounts[label] = TypedAmount(amount: Int(text) ?? 0, unit: unit) }
+        // A choice goes only with a selected type.
+        let choices = choiceSelections.filter { selectedIndicators.contains($0.key) && !$0.value.isEmpty }
         let amounts = Array(indicatorVolumes.values) + [volumeML].compactMap { $0 } + ownAmounts.values.map(\.amount)
         guard amounts.allSatisfy({ (0...100000).contains($0) }), durationSeconds.map({ (0...86400).contains($0) }) ?? true else {
             errorMessage = "Amount must be 0–100000; duration must be 0–86400 seconds."
@@ -686,7 +721,8 @@ struct LogSheet: View {
                         durationSeconds: chore.metricType == "duration" ? .some(durationSeconds) : nil,
                         subject: chore.subjects.isEmpty ? nil : .some(selectedSubject),
                         metricUnit: chore.hasVolumeML ? selectedUnit : nil,
-                        indicatorAmounts: chore.hasVolumeML && hasIndicators ? ownAmounts : nil
+                        indicatorAmounts: chore.hasVolumeML && hasIndicators ? ownAmounts : nil,
+                        indicatorChoices: chore.hasVolumeML && hasIndicators ? choices : nil
                     )
                     guard state.revision == owner else { return }
                     let loader = LogDataLoader(api: logStore.api, state: state)
@@ -721,7 +757,8 @@ struct LogSheet: View {
                         title: trimmedTitle.isEmpty ? nil : trimmedTitle,
                         durationSeconds: durationSeconds, subject: selectedSubject,
                         idempotencyKey: submissionKey, metricUnit: chore.hasVolumeML ? selectedUnit : nil,
-                        indicatorAmounts: ownAmounts.isEmpty ? nil : ownAmounts
+                        indicatorAmounts: ownAmounts.isEmpty ? nil : ownAmounts,
+                        indicatorChoices: choices.isEmpty ? nil : choices
                     )
                     guard state.revision == owner else { return }
                     switch outcome {

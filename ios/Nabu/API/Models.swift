@@ -321,15 +321,19 @@ struct Chore: Codable, Identifiable, Equatable {
 /// new logs; logs that used it keep it, and editing one still shows it.
 /// `unit` gives the type its own unit, whose amounts a log keeps in
 /// `indicatorAmounts`; empty means the log's unit. `noAmount` records none.
+/// `choices` is a list to pick one from when logging the type (the foods a
+/// baby eats as solids), which a log keeps in `indicatorChoices`.
 struct IndicatorOption: Codable, Equatable {
     var hidden = false
     var unit = ""
     var noAmount = false
+    var choices: [String] = []
 
-    init(hidden: Bool = false, unit: String = "", noAmount: Bool = false) {
+    init(hidden: Bool = false, unit: String = "", noAmount: Bool = false, choices: [String] = []) {
         self.hidden = hidden
         self.unit = unit
         self.noAmount = noAmount
+        self.choices = choices
     }
 
     init(from decoder: Decoder) throws {
@@ -337,6 +341,7 @@ struct IndicatorOption: Codable, Equatable {
         hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         unit = try container.decodeIfPresent(String.self, forKey: .unit) ?? ""
         noAmount = try container.decodeIfPresent(Bool.self, forKey: .noAmount) ?? false
+        choices = try container.decodeIfPresent([String].self, forKey: .choices) ?? []
     }
 
     /// Sends only what is set, as the server stores it.
@@ -345,11 +350,12 @@ struct IndicatorOption: Codable, Equatable {
         if hidden { try container.encode(true, forKey: .hidden) }
         if !unit.isEmpty { try container.encode(unit, forKey: .unit) }
         if noAmount { try container.encode(true, forKey: .noAmount) }
+        if !choices.isEmpty { try container.encode(choices, forKey: .choices) }
     }
 
-    var isEmpty: Bool { !hidden && unit.isEmpty && !noAmount }
+    var isEmpty: Bool { !hidden && unit.isEmpty && !noAmount && choices.isEmpty }
 
-    enum CodingKeys: String, CodingKey { case hidden, unit, noAmount }
+    enum CodingKeys: String, CodingKey { case hidden, unit, noAmount, choices }
 }
 
 /// An amount in its own unit ("4 bites").
@@ -375,6 +381,8 @@ struct ChoreLog: Codable, Identifiable, Equatable {
     let indicatorVolumes: [String: Int]?
     /// Amounts of types with their own unit; never added to indicatorVolumes.
     let indicatorAmounts: [String: TypedAmount]?
+    /// What was picked from each type's choices ("banana" for solids).
+    let indicatorChoices: [String: String]?
     let title: String?
     let rating: Int?
     /// Elapsed seconds for duration-metric chores (migration 036). nil = no duration.
@@ -382,9 +390,10 @@ struct ChoreLog: Codable, Identifiable, Equatable {
     /// Subject tag (migration 039), e.g. which twin this log is about. nil = untagged.
     let subject: String?
 
-    init(id: Int, householdId: Int, userId: Int, choreId: Int, completedAt: Date, note: String, indicators: [String], slotHour: Int?, createdAt: Date, volumeML: Int?, indicatorVolumes: [String: Int]?, title: String? = nil, rating: Int? = nil, durationSeconds: Int? = nil, subject: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil) {
+    init(id: Int, householdId: Int, userId: Int, choreId: Int, completedAt: Date, note: String, indicators: [String], slotHour: Int?, createdAt: Date, volumeML: Int?, indicatorVolumes: [String: Int]?, title: String? = nil, rating: Int? = nil, durationSeconds: Int? = nil, subject: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil, indicatorChoices: [String: String]? = nil) {
         self.metricUnit = metricUnit
         self.indicatorAmounts = indicatorAmounts
+        self.indicatorChoices = indicatorChoices
         self.id = id
         self.householdId = householdId
         self.userId = userId
@@ -1024,4 +1033,6 @@ struct RecentEntry: Codable, Equatable {
     @EmptyIfNull var indicators: [String]
     let indicatorVolumes: [String: Int]?
     let indicatorAmounts: [String: TypedAmount]?
+    /// Each type's choice (absent from servers before choices).
+    var indicatorChoices: [String: String]? = nil
 }
