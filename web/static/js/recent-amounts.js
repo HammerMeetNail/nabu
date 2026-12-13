@@ -12,6 +12,6 @@ export async function loadRecentAmounts(state, choreId, unit = '') {
     state.recentAmounts[choreId] = data.amounts.filter(v => Number.isInteger(v) && v > 0).slice(0,3);
     state.recentEntries ||= {};
     state.recentEntries[choreId] = (Array.isArray(data.entries) ? data.entries : [])
-      .filter(e => Array.isArray(e?.indicators) && e.indicators.length).slice(0,3);
+      .filter(e => Array.isArray(e?.indicators) && e.indicators.length).slice(0,2);
   } catch { /* Keep the last confirmed values through a transient error. */ }
 }

@@ -204,22 +204,22 @@ func checkRecentEntries(t *testing.T, f feedFixture) {
 		return map[string]chorelog.TypedAmount{solids: {Amount: n, Unit: "bites"}}
 	}
 	// Oldest first.
-	f.log(t, 0, []string{formula}, map[string]int{formula: 90}, nil)
-	f.log(t, 1, []string{breast}, map[string]int{breast: 60}, nil)                                       // hidden: never offered
-	f.log(t, 2, []string{solids, formula}, map[string]int{formula: 200}, bites(4))                       // types in the activity's order
-	f.log(t, 3, []string{snack}, nil, nil)                                                               // no amount
-	f.log(t, 4, []string{solids}, nil, map[string]chorelog.TypedAmount{solids: {Amount: 30, Unit: "g"}}) // old unit: offered without it
-	f.log(t, 5, []string{snack}, nil, nil)                                                               // same as 3
+	f.log(t, 0, []string{formula}, map[string]int{formula: 90}, nil)                                     // past the two offered
+	f.log(t, 1, []string{snack}, nil, nil)                                                               // past the two offered
+	f.log(t, 2, []string{solids}, nil, map[string]chorelog.TypedAmount{solids: {Amount: 30, Unit: "g"}}) // old unit: offered without it
+	f.log(t, 3, []string{breast}, map[string]int{breast: 60}, nil)                                       // hidden: never offered
+	f.log(t, 4, []string{solids, formula}, map[string]int{formula: 200}, bites(4))                       // types in the activity's order
+	f.log(t, 5, []string{formula, solids}, map[string]int{formula: 200}, bites(4))                       // same as 4
 	f.log(t, 6, []string{"gone"}, nil, nil)                                                              // no longer a type
 	f.log(t, 7, []string{}, nil, nil)                                                                    // no types
 	entries, err := f.svc.RecentEntries(f.ctx, 1, f.hh, f.feed.ID, "mL")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The two latest distinct entries.
 	want := []chorelog.RecentEntry{
-		{Indicators: []string{snack}},
-		{Indicators: []string{solids}},
 		{Indicators: []string{formula, solids}, IndicatorVolumes: map[string]int{formula: 200}, IndicatorAmounts: bites(4)},
+		{Indicators: []string{solids}},
 	}
 	if !reflect.DeepEqual(entries, want) {
 		t.Fatalf("entries = %+v\nwant %+v", entries, want)
