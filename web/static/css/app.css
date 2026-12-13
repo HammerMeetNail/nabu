@@ -2995,56 +2995,52 @@ details[open] .chore-stat-chevron {
   margin-bottom: 8px;
 }
 
-.indicator-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.indicator-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(100px, 1fr);
-  align-items: start;
-  gap: 8px;
-}
-
+/* A type activity's types, amounts and units are one grid of three columns,
+   so every type, amount and unit lines up with the ones above it: the
+   headings ("Type", "Amount" and the log's unit), then a row per type. The
+   rows and their fields take no box of their own (display: contents); a
+   type's choice goes under its amount, across the amount and unit columns. */
 .indicator-amount-fields {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
-
-/* "Type" heads the types, and the log's unit sits at the right, over the
-   amounts it applies to. */
-.indicator-amount-headings {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+.indicator-amount-headings,
+.indicator-rows,
+.indicator-row,
+.indicator-amount-field {
+  display: contents;
 }
+.indicator-amount-headings > .field-label:first-child,
+.indicator-row .log-chip { grid-column: 1; }
+.indicator-row .number-input { min-width: 0; }
 .sheet-indicator-row .indicator-amount-headings .field-label { margin: 0; }
 
 .indicator-unit-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
 }
 
+/* The unit choice is as wide as the unit it shows ("mL"), not its longest
+   ("tablets"), where the browser can size it so, to leave the amounts room. */
 .indicator-unit-field .select-input {
-  width: auto;
-  min-width: 0;
+  width: 100%;
+  min-width: 4.5em;
+  field-sizing: content;
   height: 44px;
   padding-top: 0;
   padding-bottom: 0;
 }
 
+/* Every type is as wide as the widest, so they make a column. */
 .indicator-row .log-chip {
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 6px;
+  padding: 6px 12px 6px 8px;
   font-size: 14px;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 
@@ -3253,21 +3249,16 @@ details[open] .chore-stat-chevron {
    type column a name was split mid-word: Feed Baby's "formul" / "a" from
    125% zoom, which in WebKit ran into the next type, or a member's own
    "supplementation" at any size. */
-.indicator-amount-fields--stacked .indicator-rows { gap: 12px; }
-.indicator-amount-fields--stacked .indicator-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.indicator-amount-fields--stacked .indicator-choice-select { grid-column: 1; }
+.indicator-amount-fields--stacked { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+.indicator-amount-fields--stacked .indicator-amount-heading { display: none; }
+.indicator-amount-fields--stacked .indicator-row .log-chip { grid-column: 1 / -1; margin-top: 8px; }
+.indicator-amount-fields--stacked .indicator-choice-select { grid-column: 1 / -1; }
 
-/* A type with its own unit ("4 bites" of solids) shows the unit after its
-   amount, since the sheet's Unit applies only to the other types. */
-.indicator-amount-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
+/* An amount's unit, the log's ("mL") or the type's own ("bites"), lines up
+   with the text of the unit choice above it. */
 .indicator-own-unit {
   min-width: 3em;
+  padding-left: 15px;
   font-size: 14px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -3406,6 +3397,23 @@ body.sheet-open .timer-chip { visibility: hidden; }
   flex-shrink: 0;
 }
 
+/* Where the sheet's content is at least 355px wide (a 390px phone or wider,
+   at 100%), the When and Follow-up labels take the width the types take in a
+   type activity's grid, so every field in the sheet starts at the same left
+   edge; When shrinks rather than wraps, and where its whole value doesn't
+   fit, fitWhenField gives it a date and a time field instead. A narrower
+   sheet (a small phone, or large text) keeps each label its own width. */
+.bottom-sheet { container-type: inline-size; }
+@container (min-width: 355px) {
+  .bottom-sheet .sheet-time-row,
+  .bottom-sheet .sheet-followup-row { column-gap: 8px; }
+  .sheet-time-row > .field-label,
+  .sheet-followup-row > .field-label { min-width: 96px; }
+  .indicator-row .log-chip { min-width: 96px; }
+  .sheet-time-row .sheet-time-input,
+  .sheet-time-row--parts .sheet-when-parts { flex-basis: 0; }
+}
+
 .sheet-time-input {
   flex: 1 1 240px;
   width: 100%;
@@ -3484,7 +3492,7 @@ body.sheet-open .timer-chip { visibility: hidden; }
 }
 
 .followup-inputs {
-  flex: 0 1 228px; /* three 72px choices and their gaps */
+  flex: 1 1 228px; /* three 72px choices and their gaps, then the row's width */
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
   gap: 6px;
@@ -5672,10 +5680,10 @@ body[data-display] #app { max-width: none; }
   margin-top: 12px;
 }
 
-/* A type's choice ("banana" for solids) goes in its amount's column, under
-   the amount, or beside the type when it has no amount. */
+/* A type's choice ("banana" for solids) goes under its amount, across the
+   amount and unit columns, or beside the type when it has no amount. */
 .indicator-choice-select {
-  grid-column: 2;
+  grid-column: 2 / -1;
   min-width: 0;
   height: 44px;
   font-size: 16px;

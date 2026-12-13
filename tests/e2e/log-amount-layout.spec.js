@@ -12,16 +12,18 @@ async function boxes(page, ...locators) {
   }), handles);
 }
 
-// A type activity's shared unit heads its amounts, at the right of "Type",
-// and each amount names its unit after the number: "90 mL", "3 bites".
+// A type activity's types, amounts and units are one grid: the shared unit
+// heads the unit column, over each amount's unit ("90 mL", "3 bites").
 async function expectHeaded(page, amount, unit) {
-  const cell = amount.locator('xpath=ancestor::div[contains(@class, "indicator-amount-field")][1]');
-  const label = cell.locator('.indicator-own-unit');
-  const [amountBox, unitBox, cellBox, labelBox] = await boxes(page, amount, unit, cell, label);
+  const label = amount.locator('xpath=ancestor::div[contains(@class, "indicator-amount-field")][1]').locator('.indicator-own-unit');
+  const [amountBox, unitBox, labelBox] = await boxes(page, amount, unit, label);
   expect(unitBox.y + unitBox.height).toBeLessThanOrEqual(amountBox.y + 1);
   expect(unitBox.height).toBeGreaterThanOrEqual(44);
   expect(unitBox.width).toBeGreaterThanOrEqual(60);
-  expect(Math.abs(unitBox.x + unitBox.width - (cellBox.x + cellBox.width))).toBeLessThanOrEqual(1);
+  // The amount's unit is in the unit choice's column, right of the amount.
+  expect(labelBox.x).toBeGreaterThanOrEqual(unitBox.x - 1);
+  expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(unitBox.x + unitBox.width + 1);
+  expect(unitBox.x).toBeGreaterThanOrEqual(amountBox.x + amountBox.width);
   expect(unitBox.x + unitBox.width).toBeLessThanOrEqual(page.viewportSize().width);
   expect(amountBox.height).toBeGreaterThanOrEqual(44);
   expect(amountBox.width).toBeGreaterThanOrEqual(76);
