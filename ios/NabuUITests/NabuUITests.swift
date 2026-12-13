@@ -1300,7 +1300,7 @@ final class NabuHomeLogFlowUITests: XCTestCase {
     }
 
     /// A recent feed picks its type's choices too: Solids' foods, from the
-    /// list Manage keeps, and a tap turns one on or off
+    /// list Manage keeps, shown in one field whose menu ticks them on or off
     /// (PWA `feed-baby-food-choices.spec.js`).
     func testRecentFeedPicksSolidsFoods() throws {
         openLogSheet(forChore: "Feed Baby")
@@ -1311,21 +1311,25 @@ final class NabuHomeLogFlowUITests: XCTestCase {
             app.swipeUp()
         }
         recentFeed.tap()
-        let banana = app.buttons["indicator-choice-banana"]
-        let avocado = app.buttons["indicator-choice-avocado"]
-        let pear = app.buttons["indicator-choice-pear"]
+        let field = app.buttons["indicator-choices"]
         for _ in 0..<8 {
-            if avocado.exists && avocado.isHittable { break }
+            if field.exists && field.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(avocado.exists, "Solids, now on, offers its foods")
-        XCTAssertTrue(banana.isSelected, "the recent feed picked banana")
-        XCTAssertTrue(pear.isSelected, "the recent feed picked pear")
-        XCTAssertFalse(avocado.isSelected)
+        XCTAssertTrue(field.exists, "Solids, now on, has its foods field")
+        XCTAssertEqual(field.value as? String, "banana, pear", "the recent feed picked banana and pear")
+        // The menu stays open while foods are ticked: avocado on, pear off.
+        field.tap()
+        let avocado = app.buttons["avocado"].firstMatch
+        XCTAssertTrue(avocado.waitForExistence(timeout: 5), "the menu lists the foods")
         avocado.tap()
+        let pear = app.buttons["pear"].firstMatch
+        XCTAssertTrue(pear.waitForExistence(timeout: 2), "the menu stays open after a tick")
         pear.tap()
-        XCTAssertTrue(avocado.isSelected, "a tap picks avocado too")
-        XCTAssertFalse(pear.isSelected, "a tap takes pear off")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        let done = NSPredicate(format: "value == %@", "banana, avocado")
+        expectation(for: done, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
 
         saveLog()
 
