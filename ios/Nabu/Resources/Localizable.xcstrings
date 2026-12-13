@@ -36,6 +36,9 @@
         }
       }
     },
+    "%@ choice" : {
+
+    },
     "%@ doesn't record an amount." : {
 
     },
@@ -91,6 +94,9 @@
 
     },
     "%lldm" : {
+
+    },
+    "+ Add choices" : {
 
     },
     "0" : {
@@ -234,7 +240,13 @@
     "Check your email for a verification link." : {
 
     },
+    "Choices for %@, separated by commas" : {
+
+    },
     "Choose a PIN, 4 to 8 digits" : {
+
+    },
+    "Choose…" : {
 
     },
     "Chore" : {
@@ -1324,6 +1336,9 @@
 
     },
     "e.g. Bottles this week" : {
+
+    },
+    "e.g. banana, avocado, oatmeal" : {
 
     },
     "e.g. first solid food!" : {

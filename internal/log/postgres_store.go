@@ -63,6 +63,11 @@ func (s *PostgresStore) CreateLog(ctx context.Context, log ChoreLog) (ChoreLog, 
 		b, _ := json.Marshal(log.IndicatorAmounts)
 		amountsJSON = string(b)
 	}
+	var choicesJSON string
+	if len(log.IndicatorChoices) > 0 {
+		b, _ := json.Marshal(log.IndicatorChoices)
+		choicesJSON = string(b)
+	}
 	var logDate sql.NullString
 	if log.LogDate != nil {
 		logDate = sql.NullString{String: *log.LogDate, Valid: true}
@@ -76,9 +81,9 @@ func (s *PostgresStore) CreateLog(ctx context.Context, log ChoreLog) (ChoreLog, 
 		idemKey = sql.NullString{String: log.IdempotencyKey, Valid: true}
 	}
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO chore_logs (household_id, user_id, chore_id, completed_at, note, indicators, slot_hour, log_date, volume_ml, indicator_volumes, rating, title, idempotency_key, duration_seconds, subject, idempotency_actor_id, idempotency_hash, metric_unit, indicator_amounts)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, created_at, metric_unit
-	`, log.HouseholdID, log.UserID, log.ChoreID, log.CompletedAt, log.Note, string(indJSON), ptrToNullInt64(log.SlotHour), logDate, ptrToNullInt64(log.VolumeML), nullStr(indVolJSON), ptrToNullInt64(log.Rating), title, idemKey, ptrToNullInt64(log.DurationSeconds), nullStrPtr(log.Subject), log.IdempotencyActorID, log.IdempotencyHash, log.MetricUnit, nullStr(amountsJSON)).Scan(&log.ID, &log.CreatedAt, &log.MetricUnit)
+		INSERT INTO chore_logs (household_id, user_id, chore_id, completed_at, note, indicators, slot_hour, log_date, volume_ml, indicator_volumes, rating, title, idempotency_key, duration_seconds, subject, idempotency_actor_id, idempotency_hash, metric_unit, indicator_amounts, indicator_choices)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id, created_at, metric_unit
+	`, log.HouseholdID, log.UserID, log.ChoreID, log.CompletedAt, log.Note, string(indJSON), ptrToNullInt64(log.SlotHour), logDate, ptrToNullInt64(log.VolumeML), nullStr(indVolJSON), ptrToNullInt64(log.Rating), title, idemKey, ptrToNullInt64(log.DurationSeconds), nullStrPtr(log.Subject), log.IdempotencyActorID, log.IdempotencyHash, log.MetricUnit, nullStr(amountsJSON), nullStr(choicesJSON)).Scan(&log.ID, &log.CreatedAt, &log.MetricUnit)
 	return log, err
 }
 
@@ -118,12 +123,12 @@ func (s *PostgresStore) FindLogByIdempotencyKey(ctx context.Context, householdID
 	var title sql.NullString
 	var durationSec sql.NullInt64
 	var subjectSQL sql.NullString
-	var amountsJSON sql.NullString
+	var amountsJSON, choicesJSON sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, household_id, user_id, chore_id, completed_at, COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at, log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit, COALESCE(idempotency_actor_id,0), COALESCE(idempotency_hash,''), indicator_amounts::text
+		SELECT id, household_id, user_id, chore_id, completed_at, COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at, log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit, COALESCE(idempotency_actor_id,0), COALESCE(idempotency_hash,''), indicator_amounts::text, indicator_choices::text
 		FROM chore_logs WHERE household_id = $1 AND idempotency_key = $2
 		LIMIT 1
-	`, householdID, key).Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &l.IdempotencyActorID, &l.IdempotencyHash, &amountsJSON)
+	`, householdID, key).Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &l.IdempotencyActorID, &l.IdempotencyHash, &amountsJSON, &choicesJSON)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -151,6 +156,7 @@ func (s *PostgresStore) FindLogByIdempotencyKey(ctx context.Context, householdID
 		_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 	}
 	l.IndicatorAmounts = decodeAmounts(amountsJSON)
+	l.IndicatorChoices = decodeChoices(choicesJSON)
 	l.IdempotencyKey = key
 	return &l, nil
 }
@@ -166,8 +172,8 @@ func (s *PostgresStore) GetLog(ctx context.Context, id int64) (ChoreLog, error) 
 	var title sql.NullString
 	var durationSec sql.NullInt64
 	var subjectSQL sql.NullString
-	var amountsJSON sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT id, household_id, user_id, chore_id, completed_at, COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at, log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit, indicator_amounts::text FROM chore_logs WHERE id = $1`, id).Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &amountsJSON)
+	var amountsJSON, choicesJSON sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT id, household_id, user_id, chore_id, completed_at, COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at, log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit, indicator_amounts::text, indicator_choices::text FROM chore_logs WHERE id = $1`, id).Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &amountsJSON, &choicesJSON)
 	if err == sql.ErrNoRows {
 		return ChoreLog{}, ErrNotFound
 	}
@@ -193,6 +199,7 @@ func (s *PostgresStore) GetLog(ctx context.Context, id int64) (ChoreLog, error) 
 			_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 		}
 		l.IndicatorAmounts = decodeAmounts(amountsJSON)
+		l.IndicatorChoices = decodeChoices(choicesJSON)
 	}
 	return l, err
 }
@@ -210,6 +217,11 @@ func (s *PostgresStore) UpdateLog(ctx context.Context, entry ChoreLog, masks ...
 		b, _ := json.Marshal(entry.IndicatorAmounts)
 		indicatorAmounts = string(b)
 	}
+	var indicatorChoices any
+	if len(entry.IndicatorChoices) > 0 {
+		b, _ := json.Marshal(entry.IndicatorChoices)
+		indicatorChoices = string(b)
+	}
 	columns := []struct {
 		field, column string
 		value         any
@@ -220,6 +232,7 @@ func (s *PostgresStore) UpdateLog(ctx context.Context, entry ChoreLog, masks ...
 		{"subject", "subject", entry.Subject}, {"userId", "user_id", entry.UserID}, {"completedAt", "completed_at", entry.CompletedAt.UTC()},
 		{"hour", "slot_hour", entry.SlotHour}, {"date", "log_date", entry.LogDate},
 		{"indicatorAmounts", "indicator_amounts", indicatorAmounts},
+		{"indicatorChoices", "indicator_choices", indicatorChoices},
 	}
 	var sets []string
 	args := []any{entry.ID, entry.HouseholdID}
@@ -263,9 +276,9 @@ func (s *PostgresStore) FindLog(ctx context.Context, householdID, choreID int64,
 	var title sql.NullString
 	var durationSec sql.NullInt64
 	var subjectSQL sql.NullString
-	var amountsJSON sql.NullString
+	var amountsJSON, choicesJSON sql.NullString
 	dateStr := date.Format("2006-01-02")
-	err := s.db.QueryRowContext(ctx, `SELECT id, household_id, user_id, chore_id, completed_at, COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at, log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit, indicator_amounts::text FROM chore_logs WHERE household_id = $1 AND chore_id = $2 AND COALESCE(log_date, (completed_at AT TIME ZONE 'UTC')::date) = $3::date LIMIT 1`, householdID, choreID, dateStr).Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &amountsJSON)
+	err := s.db.QueryRowContext(ctx, `SELECT id, household_id, user_id, chore_id, completed_at, COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at, log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit, indicator_amounts::text, indicator_choices::text FROM chore_logs WHERE household_id = $1 AND chore_id = $2 AND COALESCE(log_date, (completed_at AT TIME ZONE 'UTC')::date) = $3::date LIMIT 1`, householdID, choreID, dateStr).Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &amountsJSON, &choicesJSON)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
 	}
@@ -291,6 +304,7 @@ func (s *PostgresStore) FindLog(ctx context.Context, householdID, choreID int64,
 			_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 		}
 		l.IndicatorAmounts = decodeAmounts(amountsJSON)
+		l.IndicatorChoices = decodeChoices(choicesJSON)
 	}
 	return &l, err
 }
@@ -308,7 +322,7 @@ func (s *PostgresStore) ListLogsRange(ctx context.Context, householdID int64, st
 const logColumns = `id, household_id, user_id, chore_id, completed_at,
  COALESCE(note,''), COALESCE(indicators,'[]'), slot_hour, created_at,
  log_date, volume_ml, indicator_volumes::text, rating, COALESCE(title,''), duration_seconds, subject, metric_unit,
- indicator_amounts::text`
+ indicator_amounts::text, indicator_choices::text`
 
 func scanLogRows(rows *sql.Rows) ([]ChoreLog, error) {
 	defer rows.Close()
@@ -316,9 +330,9 @@ func scanLogRows(rows *sql.Rows) ([]ChoreLog, error) {
 	for rows.Next() {
 		var l ChoreLog
 		var indJSON string
-		var indVolJSON, logDate, title, subjectSQL, amountsJSON sql.NullString
+		var indVolJSON, logDate, title, subjectSQL, amountsJSON, choicesJSON sql.NullString
 		var slotHour, volumeML, rating, durationSec sql.NullInt64
-		if err := rows.Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &amountsJSON); err != nil {
+		if err := rows.Scan(&l.ID, &l.HouseholdID, &l.UserID, &l.ChoreID, &l.CompletedAt, &l.Note, &indJSON, &slotHour, &l.CreatedAt, &logDate, &volumeML, &indVolJSON, &rating, &title, &durationSec, &subjectSQL, &l.MetricUnit, &amountsJSON, &choicesJSON); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(indJSON), &l.Indicators)
@@ -342,6 +356,7 @@ func scanLogRows(rows *sql.Rows) ([]ChoreLog, error) {
 			_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 		}
 		l.IndicatorAmounts = decodeAmounts(amountsJSON)
+		l.IndicatorChoices = decodeChoices(choicesJSON)
 		logs = append(logs, l)
 	}
 	return logs, rows.Err()
@@ -453,6 +468,18 @@ func decodeAmounts(raw sql.NullString) map[string]TypedAmount {
 		return nil
 	}
 	var out map[string]TypedAmount
+	if err := json.Unmarshal([]byte(raw.String), &out); err != nil || len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// decodeChoices reads indicator_choices; NULL or unreadable JSON is none.
+func decodeChoices(raw sql.NullString) map[string]string {
+	if !raw.Valid || raw.String == "" {
+		return nil
+	}
+	var out map[string]string
 	if err := json.Unmarshal([]byte(raw.String), &out); err != nil || len(out) == 0 {
 		return nil
 	}

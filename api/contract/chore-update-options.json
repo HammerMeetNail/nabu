@@ -16,6 +16,10 @@
           "hidden": true
         },
         "🥣 solids": {
+          "choices": [
+            "banana",
+            "avocado"
+          ],
           "unit": "bites"
         }
       }
@@ -47,6 +51,10 @@
           "hidden": true
         },
         "🥣 solids": {
+          "choices": [
+            "banana",
+            "avocado"
+          ],
           "unit": "bites"
         }
       },

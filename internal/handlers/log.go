@@ -157,6 +157,7 @@ func (h *LogHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Indicators       []string                   `json:"indicators"`
 		IndicatorVolumes map[string]int             `json:"indicatorVolumes"`
 		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"` // types with their own unit
+		IndicatorChoices map[string]string          `json:"indicatorChoices"` // what was picked from a type's choices
 		Date             string                     `json:"date"`             // optional ISO date "YYYY-MM-DD"; defaults to today
 		Hour             *int                       `json:"hour"`             // optional calendar slot hour (0-23)
 		CompletedAt      string                     `json:"completedAt"`      // optional RFC3339 timestamp for backdating
@@ -264,7 +265,7 @@ func (h *LogHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	entry, created, err := h.service.LogChoreIdempotent(r.Context(), log.CreateInput{
 		HouseholdID: *user.HouseholdID, ActorID: user.ID, UserID: logUserID, ChoreID: req.ChoreID,
-		Title: req.Title, Note: req.Note, Indicators: req.Indicators, IndicatorVolumes: req.IndicatorVolumes, IndicatorAmounts: req.IndicatorAmounts,
+		Title: req.Title, Note: req.Note, Indicators: req.Indicators, IndicatorVolumes: req.IndicatorVolumes, IndicatorAmounts: req.IndicatorAmounts, IndicatorChoices: req.IndicatorChoices,
 		MetricUnit: stringValue(req.MetricUnit), Date: logDate, SlotHour: req.Hour, CompletedAt: logCompletedAt, VolumeML: req.VolumeML,
 		Rating: req.Rating, DurationSeconds: req.DurationSeconds, Subject: req.Subject,
 		IdempotencyKey: idemKey, FollowUpMinutes: req.FollowUpMinutes, FollowUpTime: req.FollowUpTime,
@@ -367,6 +368,7 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Indicators       []string                   `json:"indicators"`
 		IndicatorVolumes map[string]int             `json:"indicatorVolumes"`
 		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"`
+		IndicatorChoices map[string]string          `json:"indicatorChoices"`
 		MetricUnit       *string                    `json:"metricUnit"`
 		VolumeML         *int                       `json:"volumeML"`
 		Rating           *int                       `json:"rating"`          // optional rating 0-50 (tenths of a star)
@@ -459,7 +461,7 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 		logCompletedAt = &t
 	}
 
-	if err := h.service.UpdateLog(r.Context(), id, *user.HouseholdID, req.Title, req.Note, req.Indicators, req.IndicatorVolumes, req.VolumeML, userID, logCompletedAt, req.Hour, logDate, req.Rating, req.DurationSeconds, req.Subject, log.Patch{ActorID: user.ID, Fields: fields, MetricUnit: req.MetricUnit, IndicatorAmounts: req.IndicatorAmounts}); err != nil {
+	if err := h.service.UpdateLog(r.Context(), id, *user.HouseholdID, req.Title, req.Note, req.Indicators, req.IndicatorVolumes, req.VolumeML, userID, logCompletedAt, req.Hour, logDate, req.Rating, req.DurationSeconds, req.Subject, log.Patch{ActorID: user.ID, Fields: fields, MetricUnit: req.MetricUnit, IndicatorAmounts: req.IndicatorAmounts, IndicatorChoices: req.IndicatorChoices}); err != nil {
 		if errors.Is(err, log.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "log not found")
 			return
@@ -833,7 +835,7 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 
 	buffer := &exportBuffer{ctx: r.Context()}
 	cw := csv.NewWriter(buffer)
-	_ = cw.Write([]string{"date", "time", "chore", "member", "title", "note", "volume_ml", "indicators", "indicator_volumes", "rating", "duration_seconds", "subject", "metric_unit", "indicator_amounts"})
+	_ = cw.Write([]string{"date", "time", "chore", "member", "title", "note", "volume_ml", "indicators", "indicator_volumes", "rating", "duration_seconds", "subject", "metric_unit", "indicator_amounts", "indicator_choices"})
 	for _, l := range logs {
 		if filterChoreID != 0 && l.ChoreID != filterChoreID {
 			continue
@@ -877,6 +879,15 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 			sort.Strings(parts)
 			indAmounts = strings.Join(parts, "; ")
 		}
+		indChoices := ""
+		if len(l.IndicatorChoices) > 0 {
+			parts := make([]string, 0, len(l.IndicatorChoices))
+			for k, v := range l.IndicatorChoices {
+				parts = append(parts, k+"="+v)
+			}
+			sort.Strings(parts)
+			indChoices = strings.Join(parts, "; ")
+		}
 		_ = cw.Write([]string{
 			csvSafe(ts.Format("2006-01-02")),
 			csvSafe(ts.Format("15:04")),
@@ -892,6 +903,7 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 			csvSafe(subject),
 			csvSafe(l.MetricUnit),
 			csvSafe(indAmounts),
+			csvSafe(indChoices),
 		})
 	}
 	cw.Flush()

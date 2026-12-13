@@ -87,18 +87,57 @@ func (c Chore) MarshalJSON() ([]byte, error) {
 // amount activity's type its own unit ("bites" for solids), whose amounts a
 // log records in IndicatorAmounts rather than with the log's unit; empty
 // means the log's unit. NoAmount means the type is logged without an amount.
+// Choices is a list to pick one from when logging the type (the foods a baby
+// eats as solids), which a log records in IndicatorChoices.
 type IndicatorOption struct {
-	Hidden   bool   `json:"hidden,omitempty"`
-	Unit     string `json:"unit,omitempty"`
-	NoAmount bool   `json:"noAmount,omitempty"`
+	Hidden   bool     `json:"hidden,omitempty"`
+	Unit     string   `json:"unit,omitempty"`
+	NoAmount bool     `json:"noAmount,omitempty"`
+	Choices  []string `json:"choices,omitempty"`
+}
+
+func (o IndicatorOption) isZero() bool {
+	return !o.Hidden && o.Unit == "" && !o.NoAmount && len(o.Choices) == 0
+}
+
+// HasChoice reports whether the type offers choice when logging.
+func (o IndicatorOption) HasChoice(choice string) bool {
+	for _, c := range o.Choices {
+		if c == choice {
+			return true
+		}
+	}
+	return false
+}
+
+// MaxTypeChoices and MaxTypeChoiceRunes bound a type's choices.
+const (
+	MaxTypeChoices     = 30
+	MaxTypeChoiceRunes = 30
+)
+
+// normalizeChoices trims the choices and drops empty and repeated ones,
+// keeping their order. It always returns a new slice.
+func normalizeChoices(choices []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range choices {
+		c = strings.TrimSpace(c)
+		if c == "" || seen[strings.ToLower(c)] {
+			continue
+		}
+		seen[strings.ToLower(c)] = true
+		out = append(out, c)
+	}
+	return out
 }
 
 // IsHidden reports whether the activity leaves label off new logs.
 func (c Chore) IsHidden(label string) bool { return c.IndicatorOptions[label].Hidden }
 
 // NormalizeIndicatorOptions keeps the settings consistent with the rest of
-// the activity: settings only for its own labels, units and "no amount" only
-// for an amount activity, a liquid unit (mL, oz) meaning the log's own unit,
+// the activity: settings only for its own labels, units, "no amount" and
+// choices only for an amount activity, a liquid unit (mL, oz) meaning the log's own unit,
 // and no hidden type among the defaults. Call after NormalizeMetric.
 func (c *Chore) NormalizeIndicatorOptions() {
 	labels := map[string]bool{}
@@ -111,8 +150,9 @@ func (c *Chore) NormalizeIndicatorOptions() {
 			continue
 		}
 		opt.Unit = strings.TrimSpace(opt.Unit)
+		opt.Choices = normalizeChoices(opt.Choices)
 		if !c.HasVolumeML {
-			opt.Unit, opt.NoAmount = "", false
+			opt.Unit, opt.NoAmount, opt.Choices = "", false, nil
 		}
 		switch strings.ToLower(opt.Unit) {
 		case "ml", "oz":
@@ -121,7 +161,7 @@ func (c *Chore) NormalizeIndicatorOptions() {
 		if opt.NoAmount {
 			opt.Unit = ""
 		}
-		if opt != (IndicatorOption{}) {
+		if !opt.isZero() {
 			out[label] = opt
 		}
 	}

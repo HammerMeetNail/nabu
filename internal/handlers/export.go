@@ -93,6 +93,7 @@ var householdExportColumns = []string{
 	"log_indicators",
 	"log_indicator_volumes",
 	"log_indicator_amounts",
+	"log_indicator_choices",
 	"log_volume_ml", "log_metric_unit",
 	"log_rating",
 	"log_duration_seconds",
@@ -318,6 +319,9 @@ func (h *ExportHandler) Data(w http.ResponseWriter, r *http.Request) {
 		row["log_indicator_volumes"] = jsonString(l.IndicatorVolumes)
 		if len(l.IndicatorAmounts) > 0 {
 			row["log_indicator_amounts"] = jsonString(l.IndicatorAmounts)
+		}
+		if len(l.IndicatorChoices) > 0 {
+			row["log_indicator_choices"] = jsonString(l.IndicatorChoices)
 		}
 		row["log_volume_ml"] = formatIntPtr(l.VolumeML)
 		row["log_metric_unit"] = l.MetricUnit

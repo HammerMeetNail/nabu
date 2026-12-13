@@ -30,7 +30,8 @@ final class LogStore {
                    durationSeconds: Int? = nil,
                    subject: String? = nil,
                    idempotencyKey: String = UUID().uuidString, metricUnit: String? = nil,
-                   indicatorAmounts: [String: TypedAmount]? = nil) async throws -> CreateLogOutcome {
+                   indicatorAmounts: [String: TypedAmount]? = nil,
+                   indicatorChoices: [String: String]? = nil) async throws -> CreateLogOutcome {
         let owner = self.owner
         guard api.identity.isCurrent(owner), let origin = owner.origin else { throw APIError.contextChanged }
         let body = offlineQueue.item(key: idempotencyKey, origin: origin)?.body ?? CreateLogRequest(
@@ -44,7 +45,7 @@ final class LogStore {
             durationSeconds: durationSeconds, subject: subject,
             // Idempotency key so an offline replay can't create a duplicate.
             idempotencyKey: idempotencyKey, metricUnit: metricUnit,
-            indicatorAmounts: indicatorAmounts
+            indicatorAmounts: indicatorAmounts, indicatorChoices: indicatorChoices
         )
         do {
             let response: LogResponse = try await offlineQueue.submit(body: body, origin: origin,
@@ -87,13 +88,14 @@ final class LogStore {
                    rating: Int?? = nil, title: String?? = nil,
                    durationSeconds: Int?? = nil,
                    subject: String?? = nil, metricUnit: String? = nil,
-                   indicatorAmounts: [String: TypedAmount]? = nil) async throws -> LogChangeResponse {
+                   indicatorAmounts: [String: TypedAmount]? = nil,
+                   indicatorChoices: [String: String]? = nil) async throws -> LogChangeResponse {
         let body = UpdateLogRequest(
             note: note, indicators: indicators, volumeML: volumeML,
             userId: userId, completedAt: completedAt, hour: hour, date: date,
             indicatorVolumes: indicatorVolumes,
             rating: rating, title: title, durationSeconds: durationSeconds, subject: subject, metricUnit: metricUnit,
-            indicatorAmounts: indicatorAmounts
+            indicatorAmounts: indicatorAmounts, indicatorChoices: indicatorChoices
         )
         return try await api.patch("/api/logs/\(logId)", body: body)
     }

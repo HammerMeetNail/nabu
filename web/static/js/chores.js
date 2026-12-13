@@ -213,7 +213,7 @@ export function renderChoreSheet(chore, opts = {}) {
     label, isDefault: defaultsSet.has(label), option: typeOption(chore, label),
   }));
   const indicatorChips = typeRows.map((row, i) => renderTypeRow(row.label, i, {
-    isDefault: row.isDefault, option: row.option, amountMetric: metricType === "amount",
+    isDefault: row.isDefault, option: row.option, amountMetric: metricType === "amount", choicesText: row.choicesText, choicesOpen: row.choicesOpen,
   })).join("");
 
   const visibilitySection = isAdmin ? `
@@ -271,7 +271,7 @@ export function renderChoreSheet(chore, opts = {}) {
     <div class="chore-edit-field">
       <label class="chore-edit-label">
         Indicator labels
-        <span class="chore-edit-hint">Optional tags logged with this chore. Turn off "show" to stop offering one; logs that used it keep it.</span>
+        <span class="chore-edit-hint">Optional tags logged with this chore. Turn off "show" to stop offering one; logs that used it keep it. Choices, separated by commas, give a type a list to pick from when logging.</span>
       </label>
       <div id="indicator-labels-list">${indicatorChips}</div>
       <button type="button" class="btn-add-indicator" data-action="add-indicator-label">+ Add label</button>

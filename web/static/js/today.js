@@ -53,12 +53,13 @@ export async function loadMoreHistory(before) {
   return data;
 }
 
-export async function logChore(choreId, note, date = "", indicators = [], slotHour = null, completedAt = null, volumeML = null, userId = null, indicatorVolumes = {}, followUpMinutes = 0, followUpTime = null, rating = null, title = null, durationSeconds = null, subject = null, { submission = {}, metricUnit, indicatorAmounts = {} } = {}) {
+export async function logChore(choreId, note, date = "", indicators = [], slotHour = null, completedAt = null, volumeML = null, userId = null, indicatorVolumes = {}, followUpMinutes = 0, followUpTime = null, rating = null, title = null, durationSeconds = null, subject = null, { submission = {}, metricUnit, indicatorAmounts = {}, indicatorChoices = {} } = {}) {
   if (submission.promise) return submission.promise;
   const body = { choreId, note, indicators };
   if (metricUnit) body.metricUnit = metricUnit;
   if (Object.keys(indicatorVolumes).length > 0) body.indicatorVolumes = indicatorVolumes;
   if (Object.keys(indicatorAmounts).length > 0) body.indicatorAmounts = indicatorAmounts;
+  if (Object.keys(indicatorChoices).length > 0) body.indicatorChoices = indicatorChoices;
   if (date) body.date = date;
   if (slotHour !== null) body.hour = slotHour;
   if (completedAt) body.completedAt = completedAt;
@@ -382,10 +383,12 @@ export function historyRow(state, l, memberMap) {
   const chore = (state.chores || []).find(c => c.id === l.choreId);
   const indicatorVolumes = l.indicatorVolumes || {};
   const indicatorAmounts = l.indicatorAmounts || {};
+  const indicatorChoices = l.indicatorChoices || {};
   const volKeys = new Set([...Object.keys(indicatorVolumes), ...Object.keys(indicatorAmounts)]);
+  // A type without an amount shows its icon, and its choice if it has one.
   const indicatorIcons = (l.indicators || [])
     .filter(label => !volKeys.has(label))
-    .map(label => escapeHTML(label.split(' ')[0]));
+    .map(label => escapeHTML([label.split(' ')[0], indicatorChoices[label]].filter(Boolean).join(' ')));
   return {
     chore: entryMetric(chore || { hasVolumeML: true }, l),
     volumeUnit: entryVolumeUnit(l, state.volumeUnit === "oz" ? "oz" : "ml"),
@@ -398,6 +401,7 @@ export function historyRow(state, l, memberMap) {
     volumeML: l.volumeML,
     indicatorVolumes,
     indicatorAmounts,
+    indicatorChoices,
     indicatorIcons,
     rating: l.rating,
     title: l.title || '',
@@ -412,11 +416,12 @@ export function historyRow(state, l, memberMap) {
 
 // renderHistoryRow renders one Activity row; tapping it opens the log.
 export function renderHistoryRow(r) {
-  const indicatorVolParts = Object.entries(r.indicatorVolumes || {}).map(([label, ml]) => {
-    const icon = escapeHTML(label.split(' ')[0]);
-    return `${icon} ${escapeHTML(formatAmount(ml, r.chore, r.volumeUnit))}`;
-  }).concat(Object.entries(r.indicatorAmounts || {}).map(([label, a]) =>
-    `${escapeHTML(label.split(' ')[0])} ${escapeHTML(`${a.amount} ${a.unit}`)}`));
+  // Each amount follows its type's icon, and its choice ("🥣 banana 3 bites").
+  const typeName = label => escapeHTML([label.split(' ')[0], r.indicatorChoices?.[label]].filter(Boolean).join(' '));
+  const indicatorVolParts = Object.entries(r.indicatorVolumes || {}).map(([label, ml]) =>
+    `${typeName(label)} ${escapeHTML(formatAmount(ml, r.chore, r.volumeUnit))}`
+  ).concat(Object.entries(r.indicatorAmounts || {}).map(([label, a]) =>
+    `${typeName(label)} ${escapeHTML(`${a.amount} ${a.unit}`)}`));
   const indicatorVolStr = indicatorVolParts.length > 0 ? ` · ${indicatorVolParts.join(' ')}` : '';
   const legacyVolumeStr = !indicatorVolParts.length && r.volumeML != null ? ` · ${escapeHTML(formatAmount(r.volumeML, r.chore, r.volumeUnit))}` : '';
   const indicatorIconsStr = r.indicatorIcons.length ? ` · ${r.indicatorIcons.join(' ')}` : '';

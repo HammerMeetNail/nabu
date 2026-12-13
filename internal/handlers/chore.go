@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -98,7 +99,8 @@ func validateMetric(metricType, metricUnit string) (int, string) {
 
 // validateIndicatorOptions checks per-type settings: one per label at most,
 // keyed by labels the activity has (indicatorLabels, or its current ones when
-// the request leaves them unchanged), and a unit of at most 12 characters
+// the request leaves them unchanged), a unit of at most 12 characters
+// without control characters, and at most 30 choices of 1-30 characters
 // without control characters. A type has its own unit or no amount, not both.
 func validateIndicatorOptions(options map[string]chore.IndicatorOption, indicatorLabels []string) (int, string) {
 	if len(options) > 8 {
@@ -120,6 +122,17 @@ func validateIndicatorOptions(options map[string]chore.IndicatorOption, indicato
 		}
 		if opt.NoAmount && strings.TrimSpace(opt.Unit) != "" {
 			return http.StatusBadRequest, "an indicator has either its own unit or no amount"
+		}
+		if len(opt.Choices) > chore.MaxTypeChoices {
+			return http.StatusBadRequest, fmt.Sprintf("an indicator has at most %d choices", chore.MaxTypeChoices)
+		}
+		for _, choice := range opt.Choices {
+			if n := utf8.RuneCountInString(strings.TrimSpace(choice)); n == 0 || n > chore.MaxTypeChoiceRunes {
+				return http.StatusBadRequest, fmt.Sprintf("indicator choices must be 1-%d characters", chore.MaxTypeChoiceRunes)
+			}
+			if strings.IndexFunc(choice, unicode.IsControl) >= 0 {
+				return http.StatusBadRequest, "indicator choice contains invalid characters"
+			}
 		}
 	}
 	return 0, ""

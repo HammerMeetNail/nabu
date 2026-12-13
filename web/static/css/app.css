@@ -5631,3 +5631,30 @@ body[data-display] #app { max-width: none; }
   gap: 8px;
   margin-top: 12px;
 }
+
+/* A type's choice ("banana" for solids) takes the row's width under the type
+   and its amount, so a longer one ("sweet potato") fits. */
+.indicator-choice-select {
+  grid-column: 1 / -1;
+  min-width: 0;
+  height: 44px;
+  font-size: 16px;
+}
+
+.indicator-choices-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  resize: vertical;
+}
+
+/* A type without choices offers to add them in one short line. */
+.indicator-choices-add-btn {
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 14px;
+  cursor: pointer;
+}

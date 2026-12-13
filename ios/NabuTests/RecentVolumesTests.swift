@@ -170,6 +170,57 @@ final class ActivityTypeTests: XCTestCase {
         XCTAssertEqual(collectTypeSettings(rows, metricType: "none").options, [breast: IndicatorOption(hidden: true)])
     }
 
+    // MARK: Choices
+
+    private var withFoods: Chore {
+        var options = feed.indicatorOptions
+        options[solids] = IndicatorOption(unit: "bites", choices: ["banana", "avocado"])
+        return Chore(id: feed.id, householdId: feed.householdId, name: feed.name, icon: feed.icon, color: feed.color,
+                     sortOrder: 0, category: "", isPredefined: false, predefinedKey: nil, createdBy: nil, createdAt: Date(),
+                     indicatorLabels: feed.indicatorLabels, indicatorDefaults: feed.indicatorDefaults, hasVolumeML: true,
+                     metricType: "amount", metricUnit: "mL", indicatorOptions: options)
+    }
+
+    func testChoicesParseLikeThePWA() {
+        XCTAssertEqual(parseChoices(" banana, avocado,, Banana ,oatmeal \npear"), ["banana", "avocado", "oatmeal", "pear"])
+        XCTAssertEqual(parseChoices((0..<40).map { "f\($0)" }.joined(separator: ",")).count, 30)
+        XCTAssertEqual(parseChoices(String(repeating: "x", count: 40)), [String(repeating: "x", count: 30)])
+    }
+
+    func testEditingALogKeepsAChoiceTheTypeNoLongerOffers() {
+        XCTAssertEqual(typeChoices(withFoods, label: solids, log: nil), ["banana", "avocado"])
+        let old = ChoreLog(id: 1, householdId: 1, userId: 1, choreId: feed.id, completedAt: Date(), note: "", indicators: [solids],
+                           slotHour: nil, createdAt: Date(), volumeML: nil, indicatorVolumes: nil, indicatorChoices: [solids: "kiwi"])
+        XCTAssertEqual(typeChoices(withFoods, label: solids, log: old), ["banana", "avocado", "kiwi"])
+        XCTAssertEqual(typeShortName(solids, log: old), "🥣 kiwi")
+        XCTAssertEqual(typeShortName(formula, log: old), "🍼")
+    }
+
+    func testRecentEntriesNameAndApplyChoices() {
+        let entry = RecentEntry(indicators: [formula, solids], indicatorVolumes: [formula: 90],
+                                indicatorAmounts: [solids: TypedAmount(amount: 3, unit: "bites")], indicatorChoices: [solids: "banana"])
+        XCTAssertEqual(recentEntryText(entry, chore: withFoods, volumeUnit: "ml"), "\(formula) 90 mL + \(solids) banana 3 bites")
+        XCTAssertEqual(applyRecentEntry(entry, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [solids: "banana"])
+        // A food the type no longer offers isn't picked.
+        let gone = RecentEntry(indicators: [solids], indicatorVolumes: nil, indicatorAmounts: nil, indicatorChoices: [solids: "kiwi"])
+        XCTAssertEqual(applyRecentEntry(gone, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [:])
+    }
+
+    func testManageSavesChoicesOnlyForAnAmountActivity() {
+        var rows = TypeRow.rows(for: withFoods)
+        XCTAssertEqual(rows[2].choicesText, "banana, avocado")
+        XCTAssertTrue(rows[2].choicesOpen)
+        XCTAssertFalse(rows[0].choicesOpen, "a type without choices offers to add them")
+        rows[2].choicesText = "banana, avocado, oatmeal, "
+        rows[0].choicesText = "Brand A"
+        let amount = collectTypeSettings(rows, metricType: "amount").options
+        XCTAssertEqual(amount[solids], IndicatorOption(unit: "bites", choices: ["banana", "avocado", "oatmeal"]))
+        XCTAssertEqual(amount[formula], IndicatorOption(choices: ["Brand A"]))
+        XCTAssertNil(collectTypeSettings(rows, metricType: "none").options[solids])
+        let data = try? JSONEncoder().encode(IndicatorOption(choices: ["pear"]))
+        XCTAssertEqual(data.flatMap { String(data: $0, encoding: .utf8) }, #"{"choices":["pear"]}"#)
+    }
+
     func testOptionsEncodeOnlyWhatIsSet() throws {
         let data = try JSONEncoder().encode([solids: IndicatorOption(unit: "bites"), breast: IndicatorOption(hidden: true)])
         let json = try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]]

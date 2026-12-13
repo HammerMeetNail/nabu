@@ -280,6 +280,7 @@ private let contractChecks: [String: ContractCheck] = [
         let chore = try contractAnswer(ChoreResponse.self, data).chore
         try contractExpect(chore.option(for: "🤱 breast").hidden, "breast isn't hidden")
         try contractExpect(chore.option(for: "🥣 solids").unit == "bites", "solids has no unit")
+        try contractExpect(chore.option(for: "🥣 solids").choices == ["banana", "avocado"], "solids has no foods")
     },
     "chores": contractList(ChoresResponse.self, "chores") { $0.chores.count },
     "chores-add-packs": contractList(AddPacksResponse.self, "added") { $0.added.count },
@@ -320,6 +321,7 @@ private let contractChecks: [String: ContractCheck] = [
         let log = try contractAnswer(LogResponse.self, data).log
         try contractExpect(log.indicatorAmounts?["🥣 solids"] == TypedAmount(amount: 4, unit: "bites"), "no solids amount")
         try contractExpect(log.indicatorVolumes?["🍼 formula"] == 90, "no formula volume")
+        try contractExpect(log.indicatorChoices?["🥣 solids"] == "banana", "no solids food")
     },
     "log-delete": contractLogChange,
     "log-update": contractLogChange,
@@ -331,6 +333,7 @@ private let contractChecks: [String: ContractCheck] = [
         try contractList(RecentAmountsResponse.self, "entries") { $0.entries.count }(data)
         let entry = try contractAnswer(RecentAmountsResponse.self, data).entries.first
         try contractExpect(entry?.indicatorAmounts?["🥣 solids"]?.unit == "bites", "no own-unit amount")
+        try contractExpect(entry?.indicatorChoices?["🥣 solids"] == "banana", "no food")
     },
     "logs-today": contractList(TodayResponse.self, "logs") { $0.logs.count },
     "me": contractUser,

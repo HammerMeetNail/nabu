@@ -19,19 +19,22 @@ const maxRecentEntries = 2
 
 // RecentEntry is one recent log of a type activity as the log sheet offers it
 // again: its types, each type's amount in the log's unit (indicatorVolumes,
-// canonical mL for liquids) and each own-unit amount (indicatorAmounts).
+// canonical mL for liquids), each own-unit amount (indicatorAmounts) and
+// each type's choice (indicatorChoices).
 type RecentEntry struct {
 	Indicators       []string               `json:"indicators"`
 	IndicatorVolumes map[string]int         `json:"indicatorVolumes,omitempty"`
 	IndicatorAmounts map[string]TypedAmount `json:"indicatorAmounts,omitempty"`
+	IndicatorChoices map[string]string      `json:"indicatorChoices,omitempty"`
 }
 
 // RecentEntries returns the activity's latest distinct logs by their types
 // and amounts, newest first, for a sheet in unit. Only an activity with types
 // has them. A log with a type the activity hides or no longer has is skipped,
 // and an amount is kept only while its type still records amounts in that
-// unit, so tapping an entry never selects a hidden type or fills an amount in
-// the wrong unit.
+// unit, and a choice only while its type still offers it, so tapping an entry
+// never selects a hidden type, fills an amount in the wrong unit or picks a
+// choice the sheet doesn't have.
 func (s *Service) RecentEntries(ctx context.Context, actorID, householdID, choreID int64, unit string) ([]RecentEntry, error) {
 	if s.chores == nil || s.memberships == nil || actorID <= 0 {
 		return nil, ErrNotFound
@@ -90,6 +93,12 @@ func recentEntry(c chore.Chore, order map[string]int, l ChoreLog) (RecentEntry, 
 		}
 		opt := c.IndicatorOptions[label]
 		entry.Indicators = append(entry.Indicators, label)
+		if choice, ok := l.IndicatorChoices[label]; ok && opt.HasChoice(choice) {
+			if entry.IndicatorChoices == nil {
+				entry.IndicatorChoices = map[string]string{}
+			}
+			entry.IndicatorChoices[label] = choice
+		}
 		switch {
 		case opt.NoAmount:
 		case opt.Unit == "":
@@ -112,12 +121,14 @@ func recentEntry(c chore.Chore, order map[string]int, l ChoreLog) (RecentEntry, 
 	return entry, true
 }
 
-// entryKey identifies an entry by its types and amounts. Labels can't hold
-// control characters, so they separate the parts.
+// entryKey identifies an entry by its types, choices and amounts. Labels and
+// choices can't hold control characters, so they separate the parts.
 func entryKey(e RecentEntry) string {
 	var b strings.Builder
 	for _, label := range e.Indicators {
 		b.WriteString(label)
+		b.WriteByte(0)
+		b.WriteString(e.IndicatorChoices[label])
 		b.WriteByte(0)
 		if v, ok := e.IndicatorVolumes[label]; ok {
 			b.WriteString(strconv.Itoa(v))

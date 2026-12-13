@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"encoding/csv"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -365,4 +366,48 @@ func TestReminderSnoozeStoreErrorHidesInternals(t *testing.T) {
 	handler.Snooze(rec, req)
 
 	assertStatic500(t, rec, "failed to snooze reminder", "raw pg error")
+}
+
+// A log's choices go in their own CSV column, one "type=choice" each.
+func TestExportCSVIncludesChoices(t *testing.T) {
+	authService := auth.NewService(auth.NewMemoryStore())
+	authService.SetMailer(mail.NewMemorySender(), "http://localhost:8080")
+	authService.SetAuditLogger(nil)
+	householdStore := household.NewMemoryStore()
+	householdService := household.NewService(householdStore, authService)
+	logStore := logsvc.NewMemoryStore()
+	handler := NewLogHandler(logsvc.NewService(logStore))
+	user, session := quickRegister(authService, "choices@example.com")
+	ctx := httptest.NewRequest(http.MethodGet, "/", nil).Context()
+	hh, err := householdService.CreateHousehold(ctx, "My Home", "", user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choreStore := chore.NewMemoryStore()
+	ch, err := chore.NewService(choreStore).CreateChore(ctx, hh.ID, user.ID, "Feed", "🍼", "#FF0000", "", nil, nil, nil, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := logStore.CreateLog(ctx, logsvc.ChoreLog{
+		HouseholdID: hh.ID, UserID: user.ID, ChoreID: ch.ID, CompletedAt: time.Now(), Indicators: []string{"solids", "snack"},
+		IndicatorChoices: map[string]string{"solids": "banana", "snack": "rusk"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handler.WithNotification(nil, choreStore, householdStore)
+	rec := httptest.NewRecorder()
+	handler.Export(rec, withUser(httptest.NewRequest(http.MethodGet, "/api/logs/export?start=2020-01-01&end=2030-12-31", nil), authService, session.ID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d %s", rec.Code, rec.Body.String())
+	}
+	rows, err := csv.NewReader(strings.NewReader(rec.Body.String())).ReadAll()
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows = %v %v", rows, err)
+	}
+	if got := rows[0][len(rows[0])-1]; got != "indicator_choices" {
+		t.Fatalf("last column = %q", got)
+	}
+	if got := rows[1][len(rows[1])-1]; got != "snack=rusk; solids=banana" {
+		t.Fatalf("choices = %q", got)
+	}
 }

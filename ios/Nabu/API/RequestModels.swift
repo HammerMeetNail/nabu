@@ -166,6 +166,8 @@ struct CreateLogRequest: Codable, Equatable {
     let indicatorVolumes: [String: Int]?
     /// Amounts of types with their own unit ("4 bites" of solids).
     let indicatorAmounts: [String: TypedAmount]?
+    /// What was picked from each type's choices ("banana" for solids).
+    let indicatorChoices: [String: String]?
     let followUpMinutes: Int?
     let followUpTime: String?
     let rating: Int?
@@ -175,9 +177,10 @@ struct CreateLogRequest: Codable, Equatable {
     /// Client-generated token (≤64 chars) so offline replays de-dup server-side.
     let idempotencyKey: String?
 
-    init(choreId: Int, note: String?, indicators: [String]?, date: String?, hour: Int?, completedAt: String?, volumeML: Int?, userId: Int?, indicatorVolumes: [String: Int]?, followUpMinutes: Int?, followUpTime: String?, rating: Int? = nil, title: String? = nil, durationSeconds: Int? = nil, subject: String? = nil, idempotencyKey: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil) {
+    init(choreId: Int, note: String?, indicators: [String]?, date: String?, hour: Int?, completedAt: String?, volumeML: Int?, userId: Int?, indicatorVolumes: [String: Int]?, followUpMinutes: Int?, followUpTime: String?, rating: Int? = nil, title: String? = nil, durationSeconds: Int? = nil, subject: String? = nil, idempotencyKey: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil, indicatorChoices: [String: String]? = nil) {
         self.choreId = choreId
         self.indicatorAmounts = indicatorAmounts
+        self.indicatorChoices = indicatorChoices
         self.metricUnit = metricUnit
         self.note = note
         self.indicators = indicators
@@ -200,7 +203,7 @@ struct CreateLogRequest: Codable, Equatable {
         case choreId, note, indicators, date, hour, completedAt
         case volumeML = "volumeML"
         case userId
-        case indicatorVolumes, indicatorAmounts
+        case indicatorVolumes, indicatorAmounts, indicatorChoices
         case followUpMinutes
         case followUpTime
         case metricUnit, rating, title, durationSeconds, subject, idempotencyKey
@@ -220,6 +223,9 @@ struct UpdateLogRequest: Codable {
     /// Replaces the own-unit amounts when set; nil leaves them (the server
     /// still drops the amount of a type the update takes off).
     let indicatorAmounts: [String: TypedAmount]?
+    /// Replaces the choices when set; nil leaves them (the server still drops
+    /// the choice of a type the update takes off).
+    let indicatorChoices: [String: String]?
     let rating: Int??
     let title: String??
     let durationSeconds: Int??
@@ -227,9 +233,10 @@ struct UpdateLogRequest: Codable {
     /// sends an explicit JSON null (clears the subject), matching the PWA.
     let subject: String??
 
-    init(note: String?, indicators: [String]?, volumeML: Int??, userId: Int?, completedAt: String?, hour: Int?, date: String?, indicatorVolumes: [String: Int]?, rating: Int?? = nil, title: String?? = nil, durationSeconds: Int?? = nil, subject: String?? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil) {
+    init(note: String?, indicators: [String]?, volumeML: Int??, userId: Int?, completedAt: String?, hour: Int?, date: String?, indicatorVolumes: [String: Int]?, rating: Int?? = nil, title: String?? = nil, durationSeconds: Int?? = nil, subject: String?? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil, indicatorChoices: [String: String]? = nil) {
         self.metricUnit = metricUnit
         self.indicatorAmounts = indicatorAmounts
+        self.indicatorChoices = indicatorChoices
         self.note = note
         self.indicators = indicators
         self.volumeML = volumeML
@@ -248,7 +255,7 @@ struct UpdateLogRequest: Codable {
         case note, indicators, date, hour, completedAt
         case volumeML = "volumeML"
         case userId
-        case indicatorVolumes, indicatorAmounts
+        case indicatorVolumes, indicatorAmounts, indicatorChoices
         case metricUnit, rating, title, durationSeconds, subject
     }
 }

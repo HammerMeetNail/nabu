@@ -149,6 +149,7 @@ struct PendingLog: Identifiable, Equatable {
     let indicators: [String]
     let indicatorVolumes: [String: Int]
     let indicatorAmounts: [String: TypedAmount]
+    let indicatorChoices: [String: String]
     let volumeML: Int?
     let rating: Int?
     let subject: String?
@@ -164,6 +165,7 @@ struct PendingLog: Identifiable, Equatable {
         self.indicators = body.indicators ?? []
         self.indicatorVolumes = body.indicatorVolumes ?? [:]
         self.indicatorAmounts = body.indicatorAmounts ?? [:]
+        self.indicatorChoices = body.indicatorChoices ?? [:]
         self.volumeML = body.volumeML
         self.rating = body.rating
         self.subject = body.subject

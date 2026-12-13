@@ -3298,4 +3298,102 @@ describe("Activity types: hide, own unit, no amount", () => {
     assert.ok(html.includes("· 🍪"));
     assert.ok(!html.includes("· 🥣 ·") && !html.includes("<i>b</i>"));
   });
+
+  // ── Choices: a list to pick one from when logging a type ──
+  const withFoods = { ...feed, indicatorOptions: { ...feed.indicatorOptions,
+    "🥣 solids": { unit: "bites", choices: ["banana", "avocado"] }, "🍪 snack": { noAmount: true, choices: ["rusk"] } } };
+  const choiceOf = (doc, label) => field(doc, ".indicator-choice-select", label);
+
+  it("a type with choices offers them, off until the type is on", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const doc = sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, { volumeUnit: "ml" }));
+    const solids = choiceOf(doc, "🥣 solids");
+    assert.deepEqual([...solids.options].map(o => o.value), ["", "banana", "avocado"]);
+    assert.equal(solids.disabled, true);
+    assert.equal(solids.closest(".indicator-row").querySelector(".indicator-own-amount").dataset.indicator, "🥣 solids");
+    // A type without an amount has the choice beside it.
+    const snack = choiceOf(doc, "🍪 snack");
+    assert.ok(snack.closest(".indicator-row").classList.contains("indicator-row--choice-only"));
+    assert.equal(choiceOf(doc, "🍼 formula"), null, "a type without choices has no list");
+  });
+
+  it("a new log starts from the last one's choice while the type still offers it", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const open = picked => sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", cachedIndicators: ["🥣 solids"], cachedIndicatorChoices: { "🥣 solids": picked },
+    }));
+    const solids = choiceOf(open("avocado"), "🥣 solids");
+    assert.equal(solids.value, "avocado");
+    assert.equal(solids.disabled, false);
+    assert.equal(choiceOf(open("kiwi"), "🥣 solids").value, "");
+  });
+
+  it("editing a log keeps a choice the type no longer offers", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const log = { id: 7, choreId: 1, indicators: ["🥣 solids"], indicatorChoices: { "🥣 solids": "kiwi" }, completedAt: "2026-12-01T08:00:00Z" };
+    const solids = choiceOf(sheetDoc(renderLogSheet(withFoods, log, "2026-12-01", [], 1, null, { volumeUnit: "ml" })), "🥣 solids");
+    assert.deepEqual([...solids.options].map(o => o.value), ["", "banana", "avocado", "kiwi"]);
+    assert.equal(solids.value, "kiwi");
+  });
+
+  it("escapes a type's choices on the log sheet, in recent entries and on Activity", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const { historyRow, renderHistoryRow } = await import("../today.js");
+    const hostile = "<img src=x onerror=alert(1)>";
+    const chore = { ...feed, indicatorOptions: { "🥣 solids": { unit: "bites", choices: [hostile] } } };
+    const html = renderLogSheet(chore, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", recentEntries: [{ indicators: ["🥣 solids"], indicatorChoices: { "🥣 solids": hostile } }],
+    });
+    assert.ok(!html.includes("<img src=x"));
+    const row = renderHistoryRow(historyRow({ chores: [chore], volumeUnit: "ml" }, {
+      id: 9, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z", indicators: ["🥣 solids"], indicatorChoices: { "🥣 solids": hostile },
+    }, {}));
+    assert.ok(!row.includes("<img src=x"));
+    assert.ok(row.includes("🥣 &lt;img"));
+  });
+
+  it("recent entries and Activity name each type's choice", async () => {
+    const { entryText } = await import("../type-options.js");
+    const { historyRow, renderHistoryRow } = await import("../today.js");
+    const entry = { indicators: ["🍼 formula", "🥣 solids", "🍪 snack"], indicatorVolumes: { "🍼 formula": 120 },
+      indicatorAmounts: { "🥣 solids": { amount: 3, unit: "bites" } }, indicatorChoices: { "🥣 solids": "banana", "🍪 snack": "rusk" } };
+    assert.equal(entryText(entry, withFoods, "ml"), "🍼 formula 120 mL + 🥣 solids banana 3 bites + 🍪 snack rusk");
+    const html = renderHistoryRow(historyRow({ chores: [withFoods], volumeUnit: "ml" }, {
+      id: 9, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z", ...entry,
+    }, {}));
+    assert.ok(html.includes("🍼 120 mL 🥣 banana 3 bites"));
+    assert.ok(html.includes("· 🍪 rusk"));
+  });
+
+  it("Manage edits a type's choices as text and keeps it as typed through a re-render", async () => {
+    const { renderChoreSheet, readChoreDraft } = await import("../chores.js");
+    const { collectTypeSettings, parseChoices, renderChoicesField, renderTypeRow } = await import("../type-options.js");
+    assert.deepEqual(parseChoices(" banana, avocado,, Banana ,oatmeal \npear"), ["banana", "avocado", "oatmeal", "pear"]);
+    assert.equal(parseChoices(Array.from({ length: 40 }, (_, i) => `f${i}`).join(",")).length, 30);
+    assert.deepEqual(parseChoices("x".repeat(40)), ["x".repeat(30)]);
+    const doc = sheetDoc(renderChoreSheet(withFoods));
+    const rows = [...doc.querySelectorAll("#indicator-labels-list .indicator-chip-row")];
+    assert.equal(rows[2].querySelector(".indicator-choices-input").value, "banana, avocado");
+    rows[2].querySelector(".indicator-choices-input").value = "banana, avocado, oatmeal, ";
+    // A type without choices has a button to add them instead of a field,
+    // which opens the field as the button does.
+    assert.equal(rows[0].querySelector(".indicator-choices-input"), null);
+    assert.ok(rows[0].querySelector("[data-action='show-type-choices']"));
+    rows[0].querySelector(".indicator-choices-add").outerHTML = renderChoicesField("🍼 formula", { open: true });
+    rows[0].querySelector(".indicator-choices-input").value = "Brand A";
+    rows[1].querySelector(".indicator-choices-add").outerHTML = renderChoicesField("🤱 breast", { open: true });
+    const settings = collectTypeSettings(doc, "amount");
+    assert.deepEqual(settings.indicatorOptions["🥣 solids"], { unit: "bites", choices: ["banana", "avocado", "oatmeal"] });
+    assert.deepEqual(settings.indicatorOptions["🍼 formula"], { choices: ["Brand A"] });
+    // Without an amount, choices go with the units.
+    assert.deepEqual(collectTypeSettings(doc, "none").indicatorOptions, { "🤱 breast": { hidden: true } });
+    const again = sheetDoc(renderChoreSheet(withFoods, { draft: readChoreDraft(doc.querySelector(".chore-edit-sheet")) }));
+    const againRows = again.querySelectorAll("#indicator-labels-list .indicator-chip-row");
+    assert.equal(againRows[2].querySelector(".indicator-choices-input").value, "banana, avocado, oatmeal, ");
+    // A field opened and left empty stays open.
+    assert.equal(againRows[1].querySelector(".indicator-choices-input").value, "");
+    assert.equal(againRows[3].querySelector(".indicator-choices-input").value, "rusk");
+    const escaped = renderTypeRow("a", 0, { option: { choices: ["<script>"] }, amountMetric: true });
+    assert.ok(!escaped.includes("<script>") && escaped.includes("&lt;script&gt;"));
+  });
 });
