@@ -68,6 +68,25 @@ func TestInvalidChoicesAreRejected(t *testing.T) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
+	// At most one choice per type an activity can have, each for a label.
+	tooMany := map[string]string{}
+	for i := 0; i < 9; i++ {
+		tooMany[strconv.Itoa(i)] = "x"
+	}
+	for name, choices := range map[string]map[string]string{
+		"too many":   tooMany,
+		"no label":   {"": "banana"},
+		"long label": {strings.Repeat("l", 31): "banana"},
+	} {
+		at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+		_, _, err := f.svc.LogChoreIdempotent(f.ctx, chorelog.CreateInput{
+			HouseholdID: f.hh, ActorID: 1, UserID: 1, ChoreID: f.feed.ID, CompletedAt: &at,
+			Indicators: []string{solids}, IndicatorChoices: choices,
+		})
+		if !errors.Is(err, chorelog.ErrInvalidInput) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
 	saved := f.logChoice(t, 0, []string{solids}, nil, map[string]string{solids: "banana"})
 	err := f.svc.UpdateLog(f.ctx, saved.ID, f.hh, nil, "", []string{solids}, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		chorelog.Patch{ActorID: 1, Fields: chorelog.LogFields{"indicatorChoices": true}, IndicatorChoices: map[string]string{solids: strings.Repeat("b", 31)}})
@@ -207,5 +226,27 @@ func TestRecentChoicesPostgres(t *testing.T) {
 	}
 	if got, err := f.store.GetLog(ctx, l.ID); err != nil || got.IndicatorChoices != nil {
 		t.Fatalf("after clearing: %+v %v", got.IndicatorChoices, err)
+	}
+	// Every read takes a stored choice back, and an unreadable one is none.
+	// FindLog takes any of the day's logs, so each has the choice.
+	if _, err := db.ExecContext(ctx, `UPDATE chore_logs SET indicator_choices = '{"🥣 solids":"pear"}' WHERE household_id = $1`, f.hh); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE chore_logs SET idempotency_key = 'choice-key' WHERE id = $1`, l.ID); err != nil {
+		t.Fatal(err)
+	}
+	found, err := f.store.FindLog(ctx, f.hh, f.feed.ID, l.CompletedAt)
+	if err != nil || found.IndicatorChoices[solids] != "pear" {
+		t.Fatalf("FindLog: %+v %v", found, err)
+	}
+	byKey, err := f.store.FindLogByIdempotencyKey(ctx, f.hh, "choice-key")
+	if err != nil || byKey == nil || byKey.IndicatorChoices[solids] != "pear" {
+		t.Fatalf("FindLogByIdempotencyKey: %+v %v", byKey, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE chore_logs SET indicator_choices = '[1]' WHERE id = $1`, l.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.store.GetLog(ctx, l.ID); err != nil || got.IndicatorChoices != nil {
+		t.Fatalf("unreadable choices: %+v %v", got.IndicatorChoices, err)
 	}
 }

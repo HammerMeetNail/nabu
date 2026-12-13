@@ -62,6 +62,14 @@ func newExportFixture(t *testing.T) exportFixture {
 	if _, err := logService.LogChore(ctx, hh.ID, owner.ID, ch.ID, nil, `=HYPERLINK("https://example.test")`, []string{"done"}, map[string]int{"done": 1}, &now, nil, &now, nil, nil, nil, nil); err != nil {
 		t.Fatalf("LogChore: %v", err)
 	}
+	// A log whose type took a choice and an amount of its own.
+	if _, err := logStore.CreateLog(ctx, logsvc.ChoreLog{
+		HouseholdID: hh.ID, UserID: owner.ID, ChoreID: ch.ID, CompletedAt: now, Indicators: []string{"solids"},
+		IndicatorAmounts: map[string]logsvc.TypedAmount{"solids": {Amount: 3, Unit: "bites"}},
+		IndicatorChoices: map[string]string{"solids": "export-banana"},
+	}); err != nil {
+		t.Fatalf("CreateLog: %v", err)
+	}
 
 	scheduleStore := schedule.NewMemoryStore()
 	if _, err := scheduleStore.Create(ctx, schedule.ChoreSchedule{
@@ -134,6 +142,9 @@ func TestHouseholdExportIncludesScopedData(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, "'=HYPERLINK") {
 		t.Fatalf("formula cell was not escaped:\n%s", body)
+	}
+	if !strings.Contains(body, "export-banana") {
+		t.Fatalf("a log's choice is missing from the export:\n%s", body)
 	}
 	if !strings.Contains(body, "export diary note") {
 		t.Fatalf("day note missing from export:\n%s", body)
