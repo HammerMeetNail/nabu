@@ -3252,7 +3252,7 @@ details[open] .chore-stat-chevron {
 .indicator-amount-fields--stacked { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
 .indicator-amount-fields--stacked .indicator-amount-heading { display: none; }
 .indicator-amount-fields--stacked .indicator-row .log-chip { grid-column: 1 / -1; margin-top: 8px; }
-.indicator-amount-fields--stacked .indicator-choice-select { grid-column: 1 / -1; }
+.indicator-amount-fields--stacked .indicator-choices { grid-column: 1 / -1; }
 
 /* An amount's unit, the log's ("mL") or the type's own ("bites"), lines up
    with the text of the unit choice above it. */
@@ -5680,13 +5680,43 @@ body[data-display] #app { max-width: none; }
   margin-top: 12px;
 }
 
-/* A type's choice ("banana" for solids) goes under its amount, across the
-   amount and unit columns, or beside the type when it has no amount. */
-.indicator-choice-select {
+/* A type's choices (foods for solids) go under its amount, across the
+   amount and unit columns, or beside the type when it has no amount: a
+   button for each, which a tap turns on or off, so a feed can be carrot and
+   chicken. They wrap onto as many lines as they need. */
+.indicator-choices {
   grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
-  height: 44px;
-  font-size: 16px;
+}
+.indicator-choices[hidden] { display: none; }
+/* Beside a type without an amount, its first line of choices lines up with
+   it, however many lines they take. */
+.indicator-row--choice-only .log-chip { align-self: start; }
+
+.choice-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 4px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.choice-chip--on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
 }
 
 .indicator-choices-input {

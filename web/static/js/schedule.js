@@ -4,7 +4,7 @@ import { apiFetch } from "./api.js";
 import { isVolumeMetric, formatAmount, amountUnitOptions, amountInputValue } from './metrics.js';
 import { escapeHTML, volumeOptions, formatVolume } from "./utils.js";
 import { renderNumberInput } from './number-input.js';
-import { renderRecentEntries, sheetTypes, typeAmount, typeChoices } from './type-options.js';
+import { pickedChoices, renderRecentEntries, sheetTypes, typeAmount, typeChoices } from './type-options.js';
 
 // Gear (cog) icon for the "manage chore" action — matches the gear used by
 // the Settings tab (web/templates/index.html), not a sun/asterisk shape.
@@ -480,13 +480,17 @@ function renderIndicatorChip(label, on) {
   return `<button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>`;
 }
 
-// A type with choices ("banana" for solids) picks one in its amount's column,
-// under the amount. Like an amount, it's hidden until the type is selected.
-function renderIndicatorChoice(label, on, choices, picked) {
+// A type with choices (foods for solids) offers each as a button under its
+// amount, across the amount and unit columns: tap as many as were eaten,
+// carrot and chicken. Like an amount, they're hidden until the type is on.
+function renderIndicatorChoice(label, on, choices, picked = []) {
   if (!choices?.length) return "";
-  const options = [`<option value="">Choose…</option>`].concat(choices.map(choice =>
-    `<option value="${escapeHTML(choice)}"${choice === picked ? " selected" : ""}>${escapeHTML(choice)}</option>`));
-  return `<select class="select-input indicator-choice-select" data-indicator="${escapeHTML(label)}" aria-label="${escapeHTML(label)} choice"${on ? "" : " disabled hidden"}>${options.join("")}</select>`;
+  const chosen = new Set(picked);
+  const buttons = choices.map(choice => {
+    const pressed = chosen.has(choice);
+    return `<button type="button" class="choice-chip${pressed ? " choice-chip--on" : ""}" data-action="toggle-choice" data-choice="${escapeHTML(choice)}" data-key="choice-${escapeHTML(choice)}" aria-pressed="${pressed}">${escapeHTML(choice)}</button>`;
+  }).join("");
+  return `<div class="indicator-choices" role="group" data-indicator="${escapeHTML(label)}" aria-label="${escapeHTML(label)} choices"${on ? "" : " hidden"}>${buttons}</div>`;
 }
 
 // A type with its own unit ("4 bites" of solids): its amount sits beside it
@@ -569,12 +573,12 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
         // previous log; a cached volume for any other label (e.g. from an
         // older log or a recent-chip fill) must never be shown.
         const amount = typeAmount(chore, label, log);
-        // A new log starts from the previous one's choice, while the type
-        // still offers it.
+        // A new log starts from the previous one's choices that the type
+        // still offers; what's tapped in this sheet survives a re-render.
         const choices = typeChoices(chore, label, log);
-        const picked = log ? log.indicatorChoices?.[label]
-          : (prevIndicatorSet.has(label) ? opts.cachedIndicatorChoices?.[label] : null);
-        const choice = renderIndicatorChoice(label, on, choices, choices.includes(picked) ? picked : "");
+        const picked = opts.choiceSelection?.[label] ?? (log ? pickedChoices(log, label)
+          : (prevIndicatorSet.has(label) ? (opts.cachedIndicatorChoices?.[label] || []) : []));
+        const choice = renderIndicatorChoice(label, on, choices, picked.filter(c => choices.includes(c)));
         if (amount.kind === "none") return renderIndicatorChipRow(label, on, choice);
         if (amount.kind === "own") {
           // An own-unit amount doesn't depend on the log's unit; a new log

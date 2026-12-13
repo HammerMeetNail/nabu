@@ -66,7 +66,7 @@ func newExportFixture(t *testing.T) exportFixture {
 	if _, err := logStore.CreateLog(ctx, logsvc.ChoreLog{
 		HouseholdID: hh.ID, UserID: owner.ID, ChoreID: ch.ID, CompletedAt: now, Indicators: []string{"solids"},
 		IndicatorAmounts: map[string]logsvc.TypedAmount{"solids": {Amount: 3, Unit: "bites"}},
-		IndicatorChoices: map[string]string{"solids": "export-banana"},
+		IndicatorChoices: logsvc.Choices{"solids": {"export-banana"}},
 	}); err != nil {
 		t.Fatalf("CreateLog: %v", err)
 	}

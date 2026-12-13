@@ -390,7 +390,7 @@ func TestExportCSVIncludesChoices(t *testing.T) {
 	}
 	if _, err := logStore.CreateLog(ctx, logsvc.ChoreLog{
 		HouseholdID: hh.ID, UserID: user.ID, ChoreID: ch.ID, CompletedAt: time.Now(), Indicators: []string{"solids", "snack"},
-		IndicatorChoices: map[string]string{"solids": "banana", "snack": "rusk"},
+		IndicatorChoices: logsvc.Choices{"solids": {"banana", "carrot"}, "snack": {"rusk"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +407,7 @@ func TestExportCSVIncludesChoices(t *testing.T) {
 	if got := rows[0][len(rows[0])-1]; got != "indicator_choices" {
 		t.Fatalf("last column = %q", got)
 	}
-	if got := rows[1][len(rows[1])-1]; got != "snack=rusk; solids=banana" {
+	if got := rows[1][len(rows[1])-1]; got != "snack=rusk; solids=banana, carrot" {
 		t.Fatalf("choices = %q", got)
 	}
 }

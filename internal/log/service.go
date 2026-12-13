@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/HammerMeetNail/nabu/internal/audit"
@@ -131,28 +130,6 @@ func validateIndicatorAmounts(amounts map[string]TypedAmount, indicatorVolumes m
 		}
 		if _, ok := indicatorVolumes[label]; ok {
 			return fmt.Errorf("%w: an indicator's amount is in the log's unit or its own, not both", ErrInvalidInput)
-		}
-	}
-	return nil
-}
-
-// validateIndicatorChoices checks the choices a log records: at most one per
-// type, a type's label, and a choice of 1-30 characters without control
-// characters. A choice need not be one the type still offers: a log queued
-// offline keeps what was picked.
-func validateIndicatorChoices(choices map[string]string) error {
-	if len(choices) > maxIndicators {
-		return fmt.Errorf("%w: too many indicator choices", ErrInvalidInput)
-	}
-	for label, choice := range choices {
-		if utf8.RuneCountInString(label) == 0 || utf8.RuneCountInString(label) > maxIndicatorRunes {
-			return fmt.Errorf("%w: indicator choice labels must each be 1-%d characters", ErrInvalidInput, maxIndicatorRunes)
-		}
-		if n := utf8.RuneCountInString(strings.TrimSpace(choice)); n == 0 || n > chore.MaxTypeChoiceRunes {
-			return fmt.Errorf("%w: indicator choices must each be 1-%d characters", ErrInvalidInput, chore.MaxTypeChoiceRunes)
-		}
-		if strings.IndexFunc(choice, unicode.IsControl) >= 0 {
-			return fmt.Errorf("%w: indicator choice contains invalid characters", ErrInvalidInput)
 		}
 	}
 	return nil
@@ -370,13 +347,13 @@ func (s *Service) UpdateLog(ctx context.Context, logID int64, householdID int64,
 	// Choices follow the log's types the same way.
 	choices := log.IndicatorChoices
 	if len(patches) > 0 && fields.includes("indicatorChoices") {
-		choices = patches[0].IndicatorChoices
+		choices = patchChoices(log.IndicatorChoices, patches[0].IndicatorChoices, patches[0].SingleChoices)
 		if err := validateIndicatorChoices(choices); err != nil {
 			return err
 		}
 	}
 	keptChoices := trimChoices(keepSelected(choices, finalIndicators))
-	if fields != nil && !fields.includes("indicatorChoices") && !sameAmounts(keptChoices, log.IndicatorChoices) {
+	if fields != nil && !fields.includes("indicatorChoices") && !sameChoices(keptChoices, log.IndicatorChoices) {
 		fields = withField(fields, "indicatorChoices")
 	}
 	if len(patches) > 0 && fields.includes("metricUnit") {
@@ -557,11 +534,4 @@ func withField(fields LogFields, name string) LogFields {
 		out[key] = value
 	}
 	return out
-}
-
-func trimChoices(choices map[string]string) map[string]string {
-	for label, choice := range choices {
-		choices[label] = strings.TrimSpace(choice)
-	}
-	return choices
 }

@@ -156,7 +156,7 @@ func (s *PostgresStore) FindLogByIdempotencyKey(ctx context.Context, householdID
 		_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 	}
 	l.IndicatorAmounts = decodeAmounts(amountsJSON)
-	l.IndicatorChoices = decodeChoices(choicesJSON)
+	l.IndicatorChoices = decodeChoices([]byte(choicesJSON.String))
 	l.IdempotencyKey = key
 	return &l, nil
 }
@@ -199,7 +199,7 @@ func (s *PostgresStore) GetLog(ctx context.Context, id int64) (ChoreLog, error) 
 			_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 		}
 		l.IndicatorAmounts = decodeAmounts(amountsJSON)
-		l.IndicatorChoices = decodeChoices(choicesJSON)
+		l.IndicatorChoices = decodeChoices([]byte(choicesJSON.String))
 	}
 	return l, err
 }
@@ -304,7 +304,7 @@ func (s *PostgresStore) FindLog(ctx context.Context, householdID, choreID int64,
 			_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 		}
 		l.IndicatorAmounts = decodeAmounts(amountsJSON)
-		l.IndicatorChoices = decodeChoices(choicesJSON)
+		l.IndicatorChoices = decodeChoices([]byte(choicesJSON.String))
 	}
 	return &l, err
 }
@@ -356,7 +356,7 @@ func scanLogRows(rows *sql.Rows) ([]ChoreLog, error) {
 			_ = json.Unmarshal([]byte(indVolJSON.String), &l.IndicatorVolumes)
 		}
 		l.IndicatorAmounts = decodeAmounts(amountsJSON)
-		l.IndicatorChoices = decodeChoices(choicesJSON)
+		l.IndicatorChoices = decodeChoices([]byte(choicesJSON.String))
 		logs = append(logs, l)
 	}
 	return logs, rows.Err()
@@ -468,18 +468,6 @@ func decodeAmounts(raw sql.NullString) map[string]TypedAmount {
 		return nil
 	}
 	var out map[string]TypedAmount
-	if err := json.Unmarshal([]byte(raw.String), &out); err != nil || len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// decodeChoices reads indicator_choices; NULL or unreadable JSON is none.
-func decodeChoices(raw sql.NullString) map[string]string {
-	if !raw.Valid || raw.String == "" {
-		return nil
-	}
-	var out map[string]string
 	if err := json.Unmarshal([]byte(raw.String), &out); err != nil || len(out) == 0 {
 		return nil
 	}

@@ -1,10 +1,10 @@
-// Taps on an activity's types: Manage's "show" toggle and the log sheet's
-// recent entries (see type-options.js).
+// Taps on an activity's types: Manage's "show" toggle, and the log sheet's
+// recent entries and choices (see type-options.js).
 import { registerActions } from "./actions.js";
 import { state } from "./app-core.js";
 import { amountInputValue } from "./metrics.js";
 import { setNumberInputEnabled, syncNumberInput } from "./number-input.js";
-import { renderChoicesField } from "./type-options.js";
+import { pickedChoices, renderChoicesField } from "./type-options.js";
 
 registerActions("change", {
   // A hidden type can't be preselected.
@@ -17,6 +17,21 @@ registerActions("change", {
     if (!el.checked) defaultBox.checked = false;
   },
 });
+
+// What is picked in each type's choices on the sheet, so a re-render of the
+// open sheet keeps it.
+function choiceSelection(sheet) {
+  const out = {};
+  sheet.querySelectorAll(".indicator-choices").forEach(group => {
+    out[group.dataset.indicator] = [...group.querySelectorAll('.choice-chip[aria-pressed="true"]')].map(chip => chip.dataset.choice);
+  });
+  return out;
+}
+
+function pressChoice(chip, on) {
+  chip.classList.toggle("choice-chip--on", on);
+  chip.setAttribute("aria-pressed", String(on));
+}
 
 function setAmount(input, value, enabled) {
   setNumberInputEnabled(input, enabled);
@@ -60,14 +75,25 @@ registerActions("click", {
         const unit = own.closest(".indicator-own-field")?.dataset.unit;
         setAmount(own, on && recorded?.unit === unit ? String(recorded.amount) : "", on);
       }
-      const choice = row?.querySelector(".indicator-choice-select");
-      if (choice) {
-        const picked = entry.indicatorChoices?.[label];
-        choice.value = on && [...choice.options].some(o => o.value === picked) ? picked : "";
-        choice.disabled = choice.hidden = !on;
+      const choices = row?.querySelector(".indicator-choices");
+      if (choices) {
+        const picked = new Set(on ? pickedChoices(entry, label) : []);
+        choices.querySelectorAll(".choice-chip").forEach(chip => pressChoice(chip, picked.has(chip.dataset.choice)));
+        choices.hidden = !on;
       }
     });
     sheet.querySelectorAll(".recent-entry-chip").forEach(chip => chip.classList.toggle("volume-recent-chip--active", chip === el));
-    if (draft) draft.indicatorSelection = [...selected];
+    if (draft) {
+      draft.indicatorSelection = [...selected];
+      draft.choiceSelection = choiceSelection(sheet);
+    }
+  },
+  // A type's choice on the log sheet: each is on or off, so a feed can be
+  // carrot and chicken.
+  "toggle-choice": (event, el) => {
+    event.preventDefault();
+    pressChoice(el, el.getAttribute("aria-pressed") !== "true");
+    const sheet = el.closest(".bottom-sheet");
+    if (sheet && state.activeSheetData) state.activeSheetData.choiceSelection = choiceSelection(sheet);
   },
 });

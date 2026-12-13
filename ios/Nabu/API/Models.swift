@@ -381,8 +381,13 @@ struct ChoreLog: Codable, Identifiable, Equatable {
     let indicatorVolumes: [String: Int]?
     /// Amounts of types with their own unit; never added to indicatorVolumes.
     let indicatorAmounts: [String: TypedAmount]?
-    /// What was picked from each type's choices ("banana" for solids).
+    /// What was picked from each type's choices as one text per type
+    /// ("carrot, chicken"), as servers before lists give it; read
+    /// `choiceLists` instead.
     let indicatorChoices: [String: String]?
+    /// What was picked from each type's choices: carrot and chicken for
+    /// solids (absent from servers before a type could have several).
+    let indicatorChoiceLists: [String: [String]]?
     let title: String?
     let rating: Int?
     /// Elapsed seconds for duration-metric chores (migration 036). nil = no duration.
@@ -390,10 +395,11 @@ struct ChoreLog: Codable, Identifiable, Equatable {
     /// Subject tag (migration 039), e.g. which twin this log is about. nil = untagged.
     let subject: String?
 
-    init(id: Int, householdId: Int, userId: Int, choreId: Int, completedAt: Date, note: String, indicators: [String], slotHour: Int?, createdAt: Date, volumeML: Int?, indicatorVolumes: [String: Int]?, title: String? = nil, rating: Int? = nil, durationSeconds: Int? = nil, subject: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil, indicatorChoices: [String: String]? = nil) {
+    init(id: Int, householdId: Int, userId: Int, choreId: Int, completedAt: Date, note: String, indicators: [String], slotHour: Int?, createdAt: Date, volumeML: Int?, indicatorVolumes: [String: Int]?, title: String? = nil, rating: Int? = nil, durationSeconds: Int? = nil, subject: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil, indicatorChoices: [String: String]? = nil, indicatorChoiceLists: [String: [String]]? = nil) {
         self.metricUnit = metricUnit
         self.indicatorAmounts = indicatorAmounts
         self.indicatorChoices = indicatorChoices
+        self.indicatorChoiceLists = indicatorChoiceLists
         self.id = id
         self.householdId = householdId
         self.userId = userId
@@ -410,6 +416,19 @@ struct ChoreLog: Codable, Identifiable, Equatable {
         self.durationSeconds = durationSeconds
         self.subject = subject
     }
+}
+
+/// What a log or recent entry picked from each type's choices: its lists, or,
+/// from a log or server before a type could have several, its one choice per
+/// type. Where there are lists (an edit can leave them empty), the one-per-
+/// type field is only their words. PWA `choiceLists`.
+func pickedChoiceLists(lists: [String: [String]]?, single: [String: String]?) -> [String: [String]] {
+    if let lists { return lists.mapValues { $0.filter { !$0.isEmpty } } }
+    return (single ?? [:]).filter { !$0.value.isEmpty }.mapValues { [$0] }
+}
+
+extension ChoreLog {
+    var choiceLists: [String: [String]] { pickedChoiceLists(lists: indicatorChoiceLists, single: indicatorChoices) }
 }
 
 // MARK: - DailySummary
@@ -1033,6 +1052,10 @@ struct RecentEntry: Codable, Equatable {
     @EmptyIfNull var indicators: [String]
     let indicatorVolumes: [String: Int]?
     let indicatorAmounts: [String: TypedAmount]?
-    /// Each type's choice (absent from servers before choices).
+    /// Each type's choices as one text (absent from servers before choices).
     var indicatorChoices: [String: String]? = nil
+    /// Each type's choices (absent from servers before lists).
+    var indicatorChoiceLists: [String: [String]]? = nil
+
+    var choiceLists: [String: [String]] { pickedChoiceLists(lists: indicatorChoiceLists, single: indicatorChoices) }
 }

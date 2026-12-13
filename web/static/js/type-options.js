@@ -48,12 +48,42 @@ export function typeAmount(chore, label, log = null) {
   return { kind: "log" };
 }
 
+// What a log or recent entry picked from each type's choices: its lists
+// (indicatorChoiceLists, "carrot" and "chicken"), or, in a log from before a
+// type could have several, its one choice per type (indicatorChoices). Where
+// a log has lists (an edit can leave them empty), its one-per-type field is
+// only their words for older apps.
+export function choiceLists(entry) {
+  const out = {};
+  const lists = entry?.indicatorChoiceLists;
+  if (lists && typeof lists === "object") {
+    for (const [label, picked] of Object.entries(lists)) {
+      if (Array.isArray(picked)) out[label] = picked.filter(choice => typeof choice === "string" && choice);
+    }
+    return out;
+  }
+  for (const [label, choice] of Object.entries(entry?.indicatorChoices || {})) {
+    if (typeof choice === "string" && choice) out[label] = [choice];
+  }
+  return out;
+}
+
+export function pickedChoices(entry, label) {
+  return choiceLists(entry)[label] || [];
+}
+
+// A type's picks as words: "carrot, chicken".
+export function choicesText(entry, label) {
+  return pickedChoices(entry, label).join(", ");
+}
+
 // The choices a sheet offers for a type: the activity's, and the log's own
-// pick when the type no longer offers it, so an edit never drops it.
+// picks the type no longer offers, so an edit never drops them.
 export function typeChoices(chore, label, log = null) {
   const choices = [...(typeOption(chore, label).choices || [])];
-  const picked = log?.indicatorChoices?.[label];
-  if (picked && !choices.includes(picked)) choices.push(picked);
+  for (const picked of pickedChoices(log, label)) {
+    if (!choices.includes(picked)) choices.push(picked);
+  }
   return choices;
 }
 
@@ -174,7 +204,7 @@ export function collectTypeSettings(root, metricType) {
 // ─── Log sheet: recent entries ────────────────────────────────────────────────
 
 function entryPart(label, entry, chore, volumeUnit) {
-  const choice = entry.indicatorChoices?.[label];
+  const choice = choicesText(entry, label);
   const name = choice ? `${label} ${choice}` : label;
   if (entry.indicatorVolumes?.[label] != null) return `${name} ${formatAmount(entry.indicatorVolumes[label], chore, volumeUnit)}`;
   const own = entry.indicatorAmounts?.[label];

@@ -1,5 +1,6 @@
 import { apiFetch } from "./api.js";
 import { escapeHTML } from "./utils.js";
+import { choiceLists } from "./type-options.js";
 import { formatAmount, entryMetric, entryVolumeUnit } from "./metrics.js";
 import { loadSchedulesForDate } from "./schedule.js";
 import { submitLog } from "./offline-queue.js";
@@ -53,13 +54,13 @@ export async function loadMoreHistory(before) {
   return data;
 }
 
-export async function logChore(choreId, note, date = "", indicators = [], slotHour = null, completedAt = null, volumeML = null, userId = null, indicatorVolumes = {}, followUpMinutes = 0, followUpTime = null, rating = null, title = null, durationSeconds = null, subject = null, { submission = {}, metricUnit, indicatorAmounts = {}, indicatorChoices = {} } = {}) {
+export async function logChore(choreId, note, date = "", indicators = [], slotHour = null, completedAt = null, volumeML = null, userId = null, indicatorVolumes = {}, followUpMinutes = 0, followUpTime = null, rating = null, title = null, durationSeconds = null, subject = null, { submission = {}, metricUnit, indicatorAmounts = {}, indicatorChoiceLists = {} } = {}) {
   if (submission.promise) return submission.promise;
   const body = { choreId, note, indicators };
   if (metricUnit) body.metricUnit = metricUnit;
   if (Object.keys(indicatorVolumes).length > 0) body.indicatorVolumes = indicatorVolumes;
   if (Object.keys(indicatorAmounts).length > 0) body.indicatorAmounts = indicatorAmounts;
-  if (Object.keys(indicatorChoices).length > 0) body.indicatorChoices = indicatorChoices;
+  if (Object.keys(indicatorChoiceLists).length > 0) body.indicatorChoiceLists = indicatorChoiceLists;
   if (date) body.date = date;
   if (slotHour !== null) body.hour = slotHour;
   if (completedAt) body.completedAt = completedAt;
@@ -383,7 +384,8 @@ export function historyRow(state, l, memberMap) {
   const chore = (state.chores || []).find(c => c.id === l.choreId);
   const indicatorVolumes = l.indicatorVolumes || {};
   const indicatorAmounts = l.indicatorAmounts || {};
-  const indicatorChoices = l.indicatorChoices || {};
+  // Each type's choices as words ("carrot, chicken"), from either form.
+  const indicatorChoices = Object.fromEntries(Object.entries(choiceLists(l)).map(([label, picked]) => [label, picked.join(", ")]));
   const volKeys = new Set([...Object.keys(indicatorVolumes), ...Object.keys(indicatorAmounts)]);
   // A type without an amount shows its icon, and its choice if it has one.
   const indicatorIcons = (l.indicators || [])
