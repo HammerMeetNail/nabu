@@ -17,6 +17,11 @@
             "unit": "bites"
           }
         },
+        "indicatorChoiceLists": {
+          "🥣 solids": [
+            "banana"
+          ]
+        },
         "indicatorChoices": {
           "🥣 solids": "banana"
         },

@@ -10,9 +10,11 @@ type Patch struct {
 	// IndicatorAmounts replaces the log's own-unit amounts when Fields
 	// includes "indicatorAmounts".
 	IndicatorAmounts map[string]TypedAmount
-	// IndicatorChoices replaces the log's choices when Fields includes
-	// "indicatorChoices".
-	IndicatorChoices map[string]string
+	// IndicatorChoices (indicatorChoiceLists) and SingleChoices
+	// (indicatorChoices, one per type, as apps from before lists send them)
+	// replace the log's choices when Fields includes "indicatorChoices".
+	IndicatorChoices Choices
+	SingleChoices    map[string]string
 	ActorID          int64
 	Fields           LogFields
 }

@@ -203,7 +203,7 @@ struct HistoryListView: View {
                 title: pending.title, rating: pending.rating,
                 subject: pending.subject, metricUnit: pending.metricUnit,
                 indicatorAmounts: pending.indicatorAmounts.isEmpty ? nil : pending.indicatorAmounts,
-                indicatorChoices: pending.indicatorChoices.isEmpty ? nil : pending.indicatorChoices
+                indicatorChoiceLists: pending.indicatorChoiceLists.isEmpty ? nil : pending.indicatorChoiceLists
             )
         }
     }

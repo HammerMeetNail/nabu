@@ -20,14 +20,16 @@ type ChoreLog struct {
 	// bites" of solids). IndicatorVolumes holds those in the log's unit, which
 	// every volume total adds; these are never added to them.
 	IndicatorAmounts map[string]TypedAmount `json:"indicatorAmounts,omitempty"`
-	// IndicatorChoices holds what was picked from a type's choices ("banana"
-	// for solids), by type.
-	IndicatorChoices map[string]string `json:"indicatorChoices,omitempty"`
-	SlotHour         *int              `json:"slotHour,omitempty"` // calendar hour (0-23) the log was made from; nil = anytime
-	CreatedAt        time.Time         `json:"createdAt"`
-	LogDate          *string           `json:"-"`
-	VolumeML         *int              `json:"volumeML,omitempty"`
-	Rating           *int              `json:"rating,omitempty"`
+	// IndicatorChoices holds what was picked from each type's choices
+	// ("carrot" and "chicken" for solids), by type. The answer also gives
+	// them joined, as indicatorChoices, to apps from before a type could have
+	// several (see MarshalJSON).
+	IndicatorChoices Choices   `json:"indicatorChoiceLists,omitempty"`
+	SlotHour         *int      `json:"slotHour,omitempty"` // calendar hour (0-23) the log was made from; nil = anytime
+	CreatedAt        time.Time `json:"createdAt"`
+	LogDate          *string   `json:"-"`
+	VolumeML         *int      `json:"volumeML,omitempty"`
+	Rating           *int      `json:"rating,omitempty"`
 	// DurationSeconds records elapsed time for duration-metric chores (Phase 3),
 	// produced e.g. by the duration timer (Phase 5.2). nil = no duration.
 	DurationSeconds *int `json:"durationSeconds,omitempty"`

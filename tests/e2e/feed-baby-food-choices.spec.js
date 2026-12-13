@@ -1,8 +1,8 @@
 // tests/e2e/feed-baby-food-choices.spec.js
 // A type can have a list to pick from when logging it: Feed Baby's solids
-// pick a food ("banana"), which Manage edits as text separated by commas.
-// The feed records the food beside its amount, and recent feeds and Activity
-// name it.
+// pick foods ("carrot" and "chicken"), which Manage edits as text separated
+// by commas. The feed records the foods beside the one amount, and recent
+// feeds and Activity name them.
 
 import { test, expect } from '@playwright/test';
 
@@ -31,7 +31,9 @@ const SOLIDS = '🥣 solids';
 
 const chip = (page, label) => page.locator(`.bottom-sheet [data-action="toggle-indicator"][data-label="${label}"]`);
 const ownAmount = (page, label) => page.locator(`.indicator-own-amount[data-indicator="${label}"]`);
-const food = (page, label = SOLIDS) => page.locator(`.indicator-choice-select[data-indicator="${label}"]`);
+const foods = (page, label = SOLIDS) => page.locator(`.indicator-choices[data-indicator="${label}"]`);
+const food = (page, name, label = SOLIDS) => foods(page, label).locator(`.choice-chip[data-choice="${name}"]`);
+const picked = (page, label = SOLIDS) => foods(page, label).locator('.choice-chip[aria-pressed="true"]');
 
 async function openFeedSheet(page, feed) {
   await page.locator(`.home-chore-card[data-home-chore-id="${feed.id}"]`).click();
@@ -100,81 +102,136 @@ async function feedChore(page, feed) {
 }
 
 test.describe('Feed Baby food choices', () => {
-  test('solids pick a food from the list Manage keeps, beside their amount', async ({ page }) => {
+  test('solids pick any of the foods Manage keeps, beside one amount', async ({ page }) => {
     const { feed } = await setupWithChores(page);
-    await addSolids(page, feed, 'bites', ' banana, avocado,, Banana, oatmeal ');
-    expect((await feedChore(page, feed)).indicatorOptions[SOLIDS]).toEqual({ unit: 'bites', choices: ['banana', 'avocado', 'oatmeal'] });
+    await addSolids(page, feed, 'bites', ' carrot, chicken,, Carrot, oatmeal ');
+    expect((await feedChore(page, feed)).indicatorOptions[SOLIDS]).toEqual({ unit: 'bites', choices: ['carrot', 'chicken', 'oatmeal'] });
 
     // Manage shows the list as the text it keeps.
     await openManage(page, feed);
-    await expect(typeRow(page, SOLIDS).locator('.indicator-choices-input')).toHaveValue('banana, avocado, oatmeal');
+    await expect(typeRow(page, SOLIDS).locator('.indicator-choices-input')).toHaveValue('carrot, chicken, oatmeal');
     await cancelManage(page);
 
-    // The food is off until solids is on.
+    // The foods are hidden until solids is on, and none is picked.
     await openFeedSheet(page, feed);
-    await expect(food(page)).toBeDisabled();
-    await expect(food(page).locator('option')).toHaveText(['Choose…', 'banana', 'avocado', 'oatmeal']);
-    await expect(food(page, FORMULA)).toHaveCount(0);
+    await expect(foods(page)).toBeHidden();
+    await expect(foods(page).locator('.choice-chip')).toHaveText(['carrot', 'chicken', 'oatmeal']);
+    await expect(foods(page, FORMULA)).toHaveCount(0);
     // A solids-only feed: formula, preselected by default, goes off.
     await expect(chip(page, FORMULA)).toHaveAttribute('aria-pressed', 'true');
     await chip(page, FORMULA).click();
     await chip(page, SOLIDS).click();
-    await expect(food(page)).toBeEnabled();
-    await food(page).selectOption('avocado');
-    await ownAmount(page, SOLIDS).fill('3');
+    await expect(foods(page)).toBeVisible();
+    await expect(picked(page)).toHaveCount(0);
+    // Carrot and chicken; oatmeal tapped by mistake goes off again.
+    await food(page, 'carrot').click();
+    await food(page, 'oatmeal').click();
+    await food(page, 'chicken').click();
+    await food(page, 'oatmeal').click();
+    await expect(picked(page)).toHaveText(['carrot', 'chicken']);
+    await ownAmount(page, SOLIDS).fill('5');
     const post = await saveLog(page);
-    expect(post.request().postDataJSON().indicatorChoices).toEqual({ [SOLIDS]: 'avocado' });
+    expect(post.request().postDataJSON().indicatorChoiceLists).toEqual({ [SOLIDS]: ['carrot', 'chicken'] });
     const saved = await latestFeed(page, feed);
-    expect(saved.indicatorChoices).toEqual({ [SOLIDS]: 'avocado' });
-    expect(saved.indicatorAmounts).toEqual({ [SOLIDS]: { amount: 3, unit: 'bites' } });
+    expect(saved.indicatorChoiceLists).toEqual({ [SOLIDS]: ['carrot', 'chicken'] });
+    // Apps from before a type could have several read them as one text.
+    expect(saved.indicatorChoices).toEqual({ [SOLIDS]: 'carrot, chicken' });
+    expect(saved.indicatorAmounts).toEqual({ [SOLIDS]: { amount: 5, unit: 'bites' } });
 
-    // After a reload, the next feed starts from it, and the recent feed names it.
+    // After a reload, the next feed starts from them, and the recent feed
+    // names them.
     await page.reload();
     await page.waitForSelector('.home-grid', { timeout: 15000 });
     await openFeedSheet(page, feed);
-    await expect(food(page)).toHaveValue('avocado');
-    await expect(page.locator('.recent-entry-chip').first()).toHaveText(`${SOLIDS} avocado 3 bites`);
+    await expect(picked(page)).toHaveText(['carrot', 'chicken']);
+    await expect(page.locator('.recent-entry-chip').first()).toHaveText(`${SOLIDS} carrot, chicken 5 bites`);
     await closeSheet(page);
 
-    // Activity names the food, and editing the feed changes it.
+    // Activity names the foods, and editing the feed changes them.
     await page.click('[data-nav="activity"]');
     const row = page.locator(`.hist-row[data-log-id="${saved.id}"]`);
-    await expect(row).toContainText('🥣 avocado 3 bites');
+    await expect(row).toContainText('🥣 carrot, chicken 5 bites');
     await row.click();
-    await expect(food(page)).toHaveValue('avocado');
-    await food(page).selectOption('banana');
+    await expect(picked(page)).toHaveText(['carrot', 'chicken']);
+    await food(page, 'carrot').click();
+    await food(page, 'oatmeal').click();
     await saveLog(page);
-    await expect(row).toContainText('🥣 banana 3 bites');
-    expect((await latestFeed(page, feed)).indicatorChoices).toEqual({ [SOLIDS]: 'banana' });
+    await expect(row).toContainText('🥣 chicken, oatmeal 5 bites');
+    expect((await latestFeed(page, feed)).indicatorChoiceLists).toEqual({ [SOLIDS]: ['chicken', 'oatmeal'] });
+
+    // A recent feed puts its foods back.
+    await page.click('[data-nav="today"]');
+    await openFeedSheet(page, feed);
+    await food(page, 'carrot').click();
+    await expect(picked(page)).toHaveText(['carrot', 'chicken', 'oatmeal']);
+    await page.locator('.recent-entry-chip').filter({ hasText: 'chicken, oatmeal' }).click();
+    await expect(picked(page)).toHaveText(['chicken', 'oatmeal']);
   });
 
-  test('a type without an amount takes only its food, and leaving it off records none', async ({ page }) => {
+  test('a type without an amount takes only its foods, and leaving it off records none', async ({ page }) => {
     const { feed } = await setupWithChores(page);
     await addSolids(page, feed, 'none', 'pear, rice cereal');
 
     await openFeedSheet(page, feed);
-    const solidsRow = page.locator('.indicator-row').filter({ has: food(page) });
+    const solidsRow = page.locator('.indicator-row').filter({ has: foods(page) });
     await expect(solidsRow.locator('input')).toHaveCount(0);
     await chip(page, SOLIDS).click();
-    await food(page).selectOption('rice cereal');
-    // Changing your mind: solids off again takes the food with it.
+    await food(page, 'rice cereal').click();
+    // Changing your mind: solids off again takes the foods with it.
     await chip(page, SOLIDS).click();
-    await expect(food(page)).toBeDisabled();
+    await expect(foods(page)).toBeHidden();
     if (await chip(page, FORMULA).getAttribute('aria-pressed') !== 'true') await chip(page, FORMULA).click();
     const post = await saveLog(page);
-    expect(post.request().postDataJSON().indicatorChoices).toBeUndefined();
+    expect(post.request().postDataJSON().indicatorChoiceLists).toBeUndefined();
     const saved = await latestFeed(page, feed);
     expect(saved.indicators).toEqual([FORMULA]);
+    expect(saved.indicatorChoiceLists).toBeUndefined();
     expect(saved.indicatorChoices).toBeUndefined();
 
     await openFeedSheet(page, feed);
     await chip(page, FORMULA).click();
     await chip(page, SOLIDS).click();
-    await food(page).selectOption('pear');
+    await food(page, 'pear').click();
+    await food(page, 'rice cereal').click();
     await saveLog(page);
-    expect((await latestFeed(page, feed)).indicatorChoices).toEqual({ [SOLIDS]: 'pear' });
+    expect((await latestFeed(page, feed)).indicatorChoiceLists).toEqual({ [SOLIDS]: ['pear', 'rice cereal'] });
     await page.click('[data-nav="activity"]');
-    await expect(page.locator('.hist-row').first()).toContainText('🥣 pear');
+    await expect(page.locator('.hist-row').first()).toContainText('🥣 pear, rice cereal');
+  });
+
+  // The iPhone app from before lists sends one food per type, and sends back
+  // the text it was given when it edits something else.
+  test('an app that knows one food per type still logs and edits', async ({ page }) => {
+    const { csrf, feed } = await setupWithChores(page);
+    await addSolids(page, feed, 'bites', 'carrot, chicken, pear');
+    const headers = { 'X-CSRF-Token': csrf };
+    const created = await page.request.post('/api/logs', {
+      data: { choreId: feed.id, indicators: [SOLIDS], indicatorChoices: { [SOLIDS]: 'pear' } }, headers,
+    });
+    expect(created.status()).toBe(201);
+    let after = await latestFeed(page, feed);
+    expect(after.indicatorChoiceLists).toEqual({ [SOLIDS]: ['pear'] });
+    expect(after.indicatorChoices).toEqual({ [SOLIDS]: 'pear' });
+
+    const listed = await page.request.post('/api/logs', {
+      data: { choreId: feed.id, indicators: [SOLIDS], indicatorChoiceLists: { [SOLIDS]: ['carrot', 'chicken'] } }, headers,
+    });
+    expect(listed.status()).toBe(201);
+    const log = await latestFeed(page, feed);
+    expect(log.indicatorChoices).toEqual({ [SOLIDS]: 'carrot, chicken' });
+    const edit = await page.request.patch(`/api/logs/${log.id}`, {
+      data: { note: 'ate it all', indicators: [SOLIDS], indicatorChoices: { [SOLIDS]: 'carrot, chicken' } }, headers,
+    });
+    expect(edit.ok()).toBe(true);
+    after = await latestFeed(page, feed);
+    expect(after.note).toBe('ate it all');
+    expect(after.indicatorChoiceLists).toEqual({ [SOLIDS]: ['carrot', 'chicken'] });
+    const pick = await page.request.patch(`/api/logs/${log.id}`, {
+      data: { indicatorChoices: { [SOLIDS]: 'pear' } }, headers,
+    });
+    expect(pick.ok()).toBe(true);
+    after = await latestFeed(page, feed);
+    expect(after.indicatorChoiceLists).toEqual({ [SOLIDS]: ['pear'] });
   });
 
   test('Manage cancels unsaved foods, and the server rejects a bad one', async ({ page }) => {
@@ -189,9 +246,15 @@ test.describe('Feed Baby food choices', () => {
       data: { indicatorOptions: { [SOLIDS]: { choices: ['x'.repeat(31)] } } }, headers: { 'X-CSRF-Token': csrf },
     });
     expect(bad.status()).toBe(400);
-    const badLog = await page.request.post('/api/logs', {
-      data: { choreId: feed.id, indicators: [SOLIDS], indicatorChoices: { [SOLIDS]: 'ban\nana' } }, headers: { 'X-CSRF-Token': csrf },
-    });
-    expect(badLog.status()).toBe(400);
+    for (const data of [
+      { indicatorChoices: { [SOLIDS]: 'ban\nana' } },
+      { indicatorChoiceLists: { [SOLIDS]: ['banana', 'ban\nana'] } },
+      { indicatorChoiceLists: { [SOLIDS]: Array.from({ length: 31 }, (_, i) => `food ${i}`) } },
+    ]) {
+      const badLog = await page.request.post('/api/logs', {
+        data: { choreId: feed.id, indicators: [SOLIDS], ...data }, headers: { 'X-CSRF-Token': csrf },
+      });
+      expect(badLog.status()).toBe(400);
+    }
   });
 });

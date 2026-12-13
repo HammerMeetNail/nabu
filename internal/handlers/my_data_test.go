@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,5 +88,33 @@ func TestPersonalExportsHoldYearsOfLogs(t *testing.T) {
 			!strings.Contains(body, "contact support") || strings.Contains(body, "date range") {
 			t.Fatalf("%s export past the personal limit: %d %s", name, w.Code, body)
 		}
+	}
+}
+
+// A personal export's log is the log as the API gives it, with its household
+// and activity beside it: the embedded log's own MarshalJSON was the whole
+// row, which dropped them.
+func TestMyDataLogKeepsItsHouseholdAndActivity(t *testing.T) {
+	row := myDataLog{
+		ChoreLog:  logsvc.ChoreLog{ID: 7, Note: "lunch", Indicators: []string{"solids"}, IndicatorChoices: logsvc.Choices{"solids": {"carrot", "chicken"}}},
+		Household: "Home", Activity: "Feed Baby",
+	}
+	b, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["household"] != "Home" || got["activity"] != "Feed Baby" || got["note"] != "lunch" || got["id"] != float64(7) {
+		t.Fatalf("row = %s", b)
+	}
+	if got["indicatorChoices"].(map[string]any)["solids"] != "carrot, chicken" || len(got["indicatorChoiceLists"].(map[string]any)["solids"].([]any)) != 2 {
+		t.Fatalf("choices = %s", b)
+	}
+	b, err = json.Marshal(myDataLog{ChoreLog: logsvc.ChoreLog{ID: 8}})
+	if err != nil || strings.Contains(string(b), `"household"`) || strings.Contains(string(b), `"activity"`) {
+		t.Fatalf("empty household and activity: %s %v", b, err)
 	}
 }

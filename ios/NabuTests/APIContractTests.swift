@@ -322,6 +322,7 @@ private let contractChecks: [String: ContractCheck] = [
         try contractExpect(log.indicatorAmounts?["🥣 solids"] == TypedAmount(amount: 4, unit: "bites"), "no solids amount")
         try contractExpect(log.indicatorVolumes?["🍼 formula"] == 90, "no formula volume")
         try contractExpect(log.indicatorChoices?["🥣 solids"] == "banana", "no solids food")
+        try contractExpect(log.choiceLists["🥣 solids"] == ["banana"], "no solids food list")
     },
     "log-delete": contractLogChange,
     "log-update": contractLogChange,
@@ -334,6 +335,7 @@ private let contractChecks: [String: ContractCheck] = [
         let entry = try contractAnswer(RecentAmountsResponse.self, data).entries.first
         try contractExpect(entry?.indicatorAmounts?["🥣 solids"]?.unit == "bites", "no own-unit amount")
         try contractExpect(entry?.indicatorChoices?["🥣 solids"] == "banana", "no food")
+        try contractExpect(entry?.choiceLists["🥣 solids"] == ["banana"], "no food list")
     },
     "logs-today": contractList(TodayResponse.self, "logs") { $0.logs.count },
     "me": contractUser,

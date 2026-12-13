@@ -73,9 +73,9 @@ test('a feed logs without a scroll, and Log stays in view as the sheet scrolls',
   const tops = await sheet.locator('.recent-entry-chip').evaluateAll(chips => chips.map(c => Math.round(c.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
 
-  // The food is in solids' amount column, hidden until solids is on.
-  const food = sheet.locator(`.indicator-choice-select[data-indicator="${SOLIDS}"]`);
-  await expect(food).toHaveValue('banana');
+  // The foods are in solids' amount column, hidden until solids is on.
+  const food = sheet.locator(`.indicator-choices[data-indicator="${SOLIDS}"]`);
+  await expect(food.locator('.choice-chip[aria-pressed="true"]')).toHaveText(['banana']);
   await sheet.locator(`[data-action="toggle-indicator"][data-label="${SOLIDS}"]`).click();
   await expect(food).toBeHidden();
   await sheet.locator(`[data-action="toggle-indicator"][data-label="${SOLIDS}"]`).click();
@@ -84,13 +84,13 @@ test('a feed logs without a scroll, and Log stays in view as the sheet scrolls',
   const [amountBox, foodBox] = [await amount.boundingBox(), await food.boundingBox()];
   expect(Math.abs(foodBox.x - amountBox.x)).toBeLessThanOrEqual(1);
   expect(foodBox.y).toBeGreaterThanOrEqual(amountBox.y + amountBox.height);
-  await food.selectOption('avocado');
+  await food.locator('.choice-chip[data-choice="avocado"]').click();
 
   // Logging from where the sheet opened.
   const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/logs' && r.request().method() === 'POST');
   await log.click();
   const body = (await saved).request().postDataJSON();
-  expect(body.indicatorChoices).toEqual({ [SOLIDS]: 'avocado' });
+  expect(body.indicatorChoiceLists).toEqual({ [SOLIDS]: ['banana', 'avocado'] });
   expect(body.indicatorAmounts).toEqual({ [SOLIDS]: { amount: 3, unit: 'bites' } });
   await expect(sheet).toHaveCount(0);
 });
@@ -104,10 +104,13 @@ test('editing a feed keeps Update and Cancel in view, and Remove log above them'
   const update = sheet.locator('[data-action="save-log"]');
   await expect(update).toHaveText('Update');
   expect(await tappable(update)).toBe(true);
-  // Remove log is with the fields, above the foot.
-  await sheet.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  // Remove log is with the fields, above the foot. The sheet lays its types
+  // out after it opens, so scroll again until that has settled.
   const remove = sheet.getByRole('button', { name: 'Remove log' });
-  expect(await tappable(remove)).toBe(true);
+  await expect.poll(async () => {
+    await sheet.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    return tappable(remove);
+  }).toBe(true);
   expect((await remove.boundingBox()).y).toBeLessThan((await update.boundingBox()).y);
 
   // Cancel closes it without a change.
@@ -133,14 +136,14 @@ test('on an iPhone 17 Pro the sheet lines up: one column of types, and fields sh
   // just right of the types.
   const lefts = [
     ...(await box('#log-when')), ...(await box('.indicator-row .number-input:not([hidden])')),
-    ...(await box('.indicator-choice-select')), (await box('#followup-days'))[0],
+    ...(await box('.indicator-choices')), (await box('#followup-days'))[0],
   ].map(b => b.left);
   expect(new Set(lefts).size).toBe(1);
   expect(lefts[0]).toBeGreaterThan(types[0].right);
   // The unit choice, the food, the last follow-up choice and the note end at
   // one right edge, and each amount's unit is under the unit choice.
   const unit = (await box('#log-metric-unit'))[0];
-  const rights = [unit, ...(await box('.indicator-choice-select')), ...(await box('#followup-mins')), ...(await box('#log-note'))].map(b => b.right);
+  const rights = [unit, ...(await box('.indicator-choices')), ...(await box('#followup-mins')), ...(await box('#log-note'))].map(b => b.right);
   expect(new Set(rights).size).toBe(1);
   for (const label of (await box('.indicator-own-unit')).filter(b => b.right > b.left)) {
     expect(label.left).toBeGreaterThanOrEqual(unit.left);

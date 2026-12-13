@@ -156,11 +156,12 @@ func (h *LogHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Note             string                     `json:"note"`
 		Indicators       []string                   `json:"indicators"`
 		IndicatorVolumes map[string]int             `json:"indicatorVolumes"`
-		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"` // types with their own unit
-		IndicatorChoices map[string]string          `json:"indicatorChoices"` // what was picked from a type's choices
-		Date             string                     `json:"date"`             // optional ISO date "YYYY-MM-DD"; defaults to today
-		Hour             *int                       `json:"hour"`             // optional calendar slot hour (0-23)
-		CompletedAt      string                     `json:"completedAt"`      // optional RFC3339 timestamp for backdating
+		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"`     // types with their own unit
+		IndicatorChoices map[string]string          `json:"indicatorChoices"`     // one of a type's choices, as apps from before lists send it
+		ChoiceLists      log.Choices                `json:"indicatorChoiceLists"` // what was picked from each type's choices
+		Date             string                     `json:"date"`                 // optional ISO date "YYYY-MM-DD"; defaults to today
+		Hour             *int                       `json:"hour"`                 // optional calendar slot hour (0-23)
+		CompletedAt      string                     `json:"completedAt"`          // optional RFC3339 timestamp for backdating
 		MetricUnit       *string                    `json:"metricUnit"`
 		VolumeML         *int                       `json:"volumeML"`        // optional volume in mL
 		Rating           *int                       `json:"rating"`          // optional rating 0-50 (tenths of a star)
@@ -265,7 +266,7 @@ func (h *LogHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	entry, created, err := h.service.LogChoreIdempotent(r.Context(), log.CreateInput{
 		HouseholdID: *user.HouseholdID, ActorID: user.ID, UserID: logUserID, ChoreID: req.ChoreID,
-		Title: req.Title, Note: req.Note, Indicators: req.Indicators, IndicatorVolumes: req.IndicatorVolumes, IndicatorAmounts: req.IndicatorAmounts, IndicatorChoices: req.IndicatorChoices,
+		Title: req.Title, Note: req.Note, Indicators: req.Indicators, IndicatorVolumes: req.IndicatorVolumes, IndicatorAmounts: req.IndicatorAmounts, IndicatorChoices: log.ChoicesFromRequest(req.ChoiceLists, req.IndicatorChoices),
 		MetricUnit: stringValue(req.MetricUnit), Date: logDate, SlotHour: req.Hour, CompletedAt: logCompletedAt, VolumeML: req.VolumeML,
 		Rating: req.Rating, DurationSeconds: req.DurationSeconds, Subject: req.Subject,
 		IdempotencyKey: idemKey, FollowUpMinutes: req.FollowUpMinutes, FollowUpTime: req.FollowUpTime,
@@ -369,6 +370,7 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 		IndicatorVolumes map[string]int             `json:"indicatorVolumes"`
 		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"`
 		IndicatorChoices map[string]string          `json:"indicatorChoices"`
+		ChoiceLists      log.Choices                `json:"indicatorChoiceLists"`
 		MetricUnit       *string                    `json:"metricUnit"`
 		VolumeML         *int                       `json:"volumeML"`
 		Rating           *int                       `json:"rating"`          // optional rating 0-50 (tenths of a star)
@@ -388,6 +390,10 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 	fields := log.LogFields{}
 	for name := range rawFields {
 		fields[name] = true
+	}
+	// Either form of the choices replaces them.
+	if fields["indicatorChoiceLists"] {
+		fields["indicatorChoices"] = true
 	}
 	if fields["userId"] && req.UserID == nil || fields["completedAt"] && req.CompletedAt == "" {
 		writeError(w, http.StatusBadRequest, "userId and completedAt cannot be null or empty")
@@ -461,7 +467,7 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 		logCompletedAt = &t
 	}
 
-	if err := h.service.UpdateLog(r.Context(), id, *user.HouseholdID, req.Title, req.Note, req.Indicators, req.IndicatorVolumes, req.VolumeML, userID, logCompletedAt, req.Hour, logDate, req.Rating, req.DurationSeconds, req.Subject, log.Patch{ActorID: user.ID, Fields: fields, MetricUnit: req.MetricUnit, IndicatorAmounts: req.IndicatorAmounts, IndicatorChoices: req.IndicatorChoices}); err != nil {
+	if err := h.service.UpdateLog(r.Context(), id, *user.HouseholdID, req.Title, req.Note, req.Indicators, req.IndicatorVolumes, req.VolumeML, userID, logCompletedAt, req.Hour, logDate, req.Rating, req.DurationSeconds, req.Subject, log.Patch{ActorID: user.ID, Fields: fields, MetricUnit: req.MetricUnit, IndicatorAmounts: req.IndicatorAmounts, IndicatorChoices: req.ChoiceLists, SingleChoices: req.IndicatorChoices}); err != nil {
 		if errors.Is(err, log.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "log not found")
 			return
@@ -883,7 +889,7 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 		if len(l.IndicatorChoices) > 0 {
 			parts := make([]string, 0, len(l.IndicatorChoices))
 			for k, v := range l.IndicatorChoices {
-				parts = append(parts, k+"="+v)
+				parts = append(parts, k+"="+strings.Join(v, ", "))
 			}
 			sort.Strings(parts)
 			indChoices = strings.Join(parts, "; ")

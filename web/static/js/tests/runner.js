@@ -3301,41 +3301,73 @@ describe("Activity types: hide, own unit, no amount", () => {
     assert.ok(!html.includes("· 🥣 ·") && !html.includes("<i>b</i>"));
   });
 
-  // ── Choices: a list to pick one from when logging a type ──
+  // ── Choices: a list to pick from when logging a type, as many as apply ──
   const withFoods = { ...feed, indicatorOptions: { ...feed.indicatorOptions,
     "🥣 solids": { unit: "bites", choices: ["banana", "avocado"] }, "🍪 snack": { noAmount: true, choices: ["rusk"] } } };
-  const choiceOf = (doc, label) => field(doc, ".indicator-choice-select", label);
+  const choiceOf = (doc, label) => field(doc, ".indicator-choices", label);
+  const chips = group => [...group.querySelectorAll(".choice-chip")].map(chip => chip.dataset.choice);
+  const pressed = group => [...group.querySelectorAll('.choice-chip[aria-pressed="true"]')].map(chip => chip.dataset.choice);
 
-  it("a type with choices offers them, off until the type is on", async () => {
+  it("a type with choices offers each as a button, off until the type is on", async () => {
     const { renderLogSheet } = await import("../schedule.js");
     const doc = sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, { volumeUnit: "ml" }));
     const solids = choiceOf(doc, "🥣 solids");
-    assert.deepEqual([...solids.options].map(o => o.value), ["", "banana", "avocado"]);
-    assert.equal(solids.disabled, true);
+    assert.deepEqual(chips(solids), ["banana", "avocado"]);
+    assert.deepEqual(pressed(solids), []);
+    assert.equal(solids.hidden, true);
+    assert.equal(solids.getAttribute("role"), "group");
+    assert.equal(solids.getAttribute("aria-label"), "🥣 solids choices");
     assert.equal(solids.closest(".indicator-row").querySelector(".indicator-own-amount").dataset.indicator, "🥣 solids");
-    // A type without an amount has the choice beside it.
+    // A type without an amount has its choices beside it.
     const snack = choiceOf(doc, "🍪 snack");
     assert.ok(snack.closest(".indicator-row").classList.contains("indicator-row--choice-only"));
     assert.equal(choiceOf(doc, "🍼 formula"), null, "a type without choices has no list");
   });
 
-  it("a new log starts from the last one's choice while the type still offers it", async () => {
+  it("a new log starts from the last one's choices that the type still offers", async () => {
     const { renderLogSheet } = await import("../schedule.js");
     const open = picked => sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, {
       volumeUnit: "ml", cachedIndicators: ["🥣 solids"], cachedIndicatorChoices: { "🥣 solids": picked },
     }));
-    const solids = choiceOf(open("avocado"), "🥣 solids");
-    assert.equal(solids.value, "avocado");
-    assert.equal(solids.disabled, false);
-    assert.equal(choiceOf(open("kiwi"), "🥣 solids").value, "");
+    const solids = choiceOf(open(["avocado", "banana"]), "🥣 solids");
+    assert.deepEqual(pressed(solids), ["banana", "avocado"]);
+    assert.equal(solids.hidden, false);
+    assert.deepEqual(pressed(choiceOf(open(["kiwi", "avocado"]), "🥣 solids")), ["avocado"]);
   });
 
-  it("editing a log keeps a choice the type no longer offers", async () => {
+  it("what is tapped in an open sheet survives its re-render", async () => {
     const { renderLogSheet } = await import("../schedule.js");
-    const log = { id: 7, choreId: 1, indicators: ["🥣 solids"], indicatorChoices: { "🥣 solids": "kiwi" }, completedAt: "2026-12-01T08:00:00Z" };
-    const solids = choiceOf(sheetDoc(renderLogSheet(withFoods, log, "2026-12-01", [], 1, null, { volumeUnit: "ml" })), "🥣 solids");
-    assert.deepEqual([...solids.options].map(o => o.value), ["", "banana", "avocado", "kiwi"]);
-    assert.equal(solids.value, "kiwi");
+    const doc = sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", cachedIndicators: ["🥣 solids"], cachedIndicatorChoices: { "🥣 solids": ["banana"] },
+      choiceSelection: { "🥣 solids": [] },
+    }));
+    assert.deepEqual(pressed(choiceOf(doc, "🥣 solids")), []);
+  });
+
+  it("editing a log keeps choices the type no longer offers, from either form", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const base = { id: 7, choreId: 1, indicators: ["🥣 solids"], completedAt: "2026-12-01T08:00:00Z" };
+    const lists = choiceOf(sheetDoc(renderLogSheet(withFoods, { ...base,
+      indicatorChoiceLists: { "🥣 solids": ["kiwi", "banana"] }, indicatorChoices: { "🥣 solids": "kiwi, banana" } },
+    "2026-12-01", [], 1, null, { volumeUnit: "ml" })), "🥣 solids");
+    assert.deepEqual(chips(lists), ["banana", "avocado", "kiwi"]);
+    assert.deepEqual(pressed(lists), ["banana", "kiwi"]);
+    // A log from before a type could have several has one choice.
+    const single = choiceOf(sheetDoc(renderLogSheet(withFoods, { ...base, indicatorChoices: { "🥣 solids": "kiwi" } },
+      "2026-12-01", [], 1, null, { volumeUnit: "ml" })), "🥣 solids");
+    assert.deepEqual(chips(single), ["banana", "avocado", "kiwi"]);
+    assert.deepEqual(pressed(single), ["kiwi"]);
+  });
+
+  it("a log's lists win over its one-per-type words, even emptied", async () => {
+    const { choiceLists, choicesText } = await import("../type-options.js");
+    assert.deepEqual(choiceLists({ indicatorChoiceLists: { "🥣 solids": ["carrot", "chicken"] }, indicatorChoices: { "🥣 solids": "carrot, chicken" } }),
+      { "🥣 solids": ["carrot", "chicken"] });
+    assert.deepEqual(choiceLists({ indicatorChoiceLists: {}, indicatorChoices: { "🥣 solids": "banana" } }), {});
+    assert.deepEqual(choiceLists({ indicatorChoices: { "🥣 solids": "banana", "🍪 snack": "" } }), { "🥣 solids": ["banana"] });
+    assert.deepEqual(choiceLists({ indicatorChoiceLists: { "🥣 solids": "carrot" } }), {});
+    assert.deepEqual(choiceLists(null), {});
+    assert.equal(choicesText({ indicatorChoiceLists: { "🥣 solids": ["carrot", "chicken"] } }, "🥣 solids"), "carrot, chicken");
   });
 
   it("escapes a type's choices on the log sheet, in recent entries and on Activity", async () => {
@@ -3344,27 +3376,34 @@ describe("Activity types: hide, own unit, no amount", () => {
     const hostile = "<img src=x onerror=alert(1)>";
     const chore = { ...feed, indicatorOptions: { "🥣 solids": { unit: "bites", choices: [hostile] } } };
     const html = renderLogSheet(chore, null, "2026-12-01", [], 1, null, {
-      volumeUnit: "ml", recentEntries: [{ indicators: ["🥣 solids"], indicatorChoices: { "🥣 solids": hostile } }],
+      volumeUnit: "ml", recentEntries: [{ indicators: ["🥣 solids"], indicatorChoiceLists: { "🥣 solids": [hostile, "pear"] } }],
     });
     assert.ok(!html.includes("<img src=x"));
     const row = renderHistoryRow(historyRow({ chores: [chore], volumeUnit: "ml" }, {
-      id: 9, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z", indicators: ["🥣 solids"], indicatorChoices: { "🥣 solids": hostile },
+      id: 9, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z", indicators: ["🥣 solids"], indicatorChoiceLists: { "🥣 solids": [hostile] },
     }, {}));
     assert.ok(!row.includes("<img src=x"));
     assert.ok(row.includes("🥣 &lt;img"));
   });
 
-  it("recent entries and Activity name each type's choice", async () => {
+  it("recent entries and Activity name each type's choices", async () => {
     const { entryText } = await import("../type-options.js");
     const { historyRow, renderHistoryRow } = await import("../today.js");
     const entry = { indicators: ["🍼 formula", "🥣 solids", "🍪 snack"], indicatorVolumes: { "🍼 formula": 120 },
-      indicatorAmounts: { "🥣 solids": { amount: 3, unit: "bites" } }, indicatorChoices: { "🥣 solids": "banana", "🍪 snack": "rusk" } };
-    assert.equal(entryText(entry, withFoods, "ml"), "🍼 formula 120 mL + 🥣 solids banana 3 bites + 🍪 snack rusk");
+      indicatorAmounts: { "🥣 solids": { amount: 3, unit: "bites" } },
+      indicatorChoiceLists: { "🥣 solids": ["carrot", "chicken"], "🍪 snack": ["rusk"] } };
+    assert.equal(entryText(entry, withFoods, "ml"), "🍼 formula 120 mL + 🥣 solids carrot, chicken 3 bites + 🍪 snack rusk");
     const html = renderHistoryRow(historyRow({ chores: [withFoods], volumeUnit: "ml" }, {
       id: 9, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z", ...entry,
     }, {}));
-    assert.ok(html.includes("🍼 120 mL 🥣 banana 3 bites"));
+    assert.ok(html.includes("🍼 120 mL 🥣 carrot, chicken 3 bites"));
     assert.ok(html.includes("· 🍪 rusk"));
+    // A log from before lists names its one choice.
+    const before = renderHistoryRow(historyRow({ chores: [withFoods], volumeUnit: "ml" }, {
+      id: 10, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z", indicators: ["🥣 solids"],
+      indicatorAmounts: { "🥣 solids": { amount: 2, unit: "bites" } }, indicatorChoices: { "🥣 solids": "banana" },
+    }, {}));
+    assert.ok(before.includes("🥣 banana 2 bites"));
   });
 
   it("Manage edits a type's choices as text and keeps it as typed through a re-render", async () => {

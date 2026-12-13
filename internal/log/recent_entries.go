@@ -20,12 +20,12 @@ const maxRecentEntries = 2
 // RecentEntry is one recent log of a type activity as the log sheet offers it
 // again: its types, each type's amount in the log's unit (indicatorVolumes,
 // canonical mL for liquids), each own-unit amount (indicatorAmounts) and
-// each type's choice (indicatorChoices).
+// each type's choices (indicatorChoiceLists, and joined as indicatorChoices).
 type RecentEntry struct {
 	Indicators       []string               `json:"indicators"`
 	IndicatorVolumes map[string]int         `json:"indicatorVolumes,omitempty"`
 	IndicatorAmounts map[string]TypedAmount `json:"indicatorAmounts,omitempty"`
-	IndicatorChoices map[string]string      `json:"indicatorChoices,omitempty"`
+	IndicatorChoices Choices                `json:"indicatorChoiceLists,omitempty"`
 }
 
 // RecentEntries returns the activity's latest distinct logs by their types
@@ -93,11 +93,17 @@ func recentEntry(c chore.Chore, order map[string]int, l ChoreLog) (RecentEntry, 
 		}
 		opt := c.IndicatorOptions[label]
 		entry.Indicators = append(entry.Indicators, label)
-		if choice, ok := l.IndicatorChoices[label]; ok && opt.HasChoice(choice) {
-			if entry.IndicatorChoices == nil {
-				entry.IndicatorChoices = map[string]string{}
+		var offered []string
+		for _, choice := range l.IndicatorChoices[label] {
+			if opt.HasChoice(choice) {
+				offered = append(offered, choice)
 			}
-			entry.IndicatorChoices[label] = choice
+		}
+		if len(offered) > 0 {
+			if entry.IndicatorChoices == nil {
+				entry.IndicatorChoices = Choices{}
+			}
+			entry.IndicatorChoices[label] = offered
 		}
 		switch {
 		case opt.NoAmount:
@@ -128,7 +134,10 @@ func entryKey(e RecentEntry) string {
 	for _, label := range e.Indicators {
 		b.WriteString(label)
 		b.WriteByte(0)
-		b.WriteString(e.IndicatorChoices[label])
+		for _, choice := range e.IndicatorChoices[label] {
+			b.WriteString(choice)
+			b.WriteByte(1)
+		}
 		b.WriteByte(0)
 		if v, ok := e.IndicatorVolumes[label]; ok {
 			b.WriteString(strconv.Itoa(v))

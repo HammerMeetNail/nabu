@@ -187,23 +187,56 @@ final class ActivityTypeTests: XCTestCase {
         XCTAssertEqual(parseChoices(String(repeating: "x", count: 40)), [String(repeating: "x", count: 30)])
     }
 
-    func testEditingALogKeepsAChoiceTheTypeNoLongerOffers() {
+    private func foodLog(single: [String: String]? = nil, lists: [String: [String]]? = nil) -> ChoreLog {
+        ChoreLog(id: 1, householdId: 1, userId: 1, choreId: feed.id, completedAt: Date(), note: "", indicators: [solids],
+                 slotHour: nil, createdAt: Date(), volumeML: nil, indicatorVolumes: nil, indicatorChoices: single, indicatorChoiceLists: lists)
+    }
+
+    func testEditingALogKeepsChoicesTheTypeNoLongerOffers() {
         XCTAssertEqual(typeChoices(withFoods, label: solids, log: nil), ["banana", "avocado"])
-        let old = ChoreLog(id: 1, householdId: 1, userId: 1, choreId: feed.id, completedAt: Date(), note: "", indicators: [solids],
-                           slotHour: nil, createdAt: Date(), volumeML: nil, indicatorVolumes: nil, indicatorChoices: [solids: "kiwi"])
+        // A log from before a type could have several has one choice.
+        let old = foodLog(single: [solids: "kiwi"])
         XCTAssertEqual(typeChoices(withFoods, label: solids, log: old), ["banana", "avocado", "kiwi"])
         XCTAssertEqual(typeShortName(solids, log: old), "🥣 kiwi")
         XCTAssertEqual(typeShortName(formula, log: old), "🍼")
+        let several = foodLog(single: [solids: "kiwi, banana"], lists: [solids: ["kiwi", "banana"]])
+        XCTAssertEqual(typeChoices(withFoods, label: solids, log: several), ["banana", "avocado", "kiwi"])
+        XCTAssertEqual(typeShortName(solids, log: several), "🥣 kiwi, banana")
+    }
+
+    /// A log's lists win over its one-per-type words, even emptied by an edit.
+    func testChoiceListsWinOverTheirWords() {
+        XCTAssertEqual(foodLog(single: [solids: "carrot, chicken"], lists: [solids: ["carrot", "chicken"]]).choiceLists, [solids: ["carrot", "chicken"]])
+        XCTAssertEqual(foodLog(single: [solids: "banana"], lists: [:]).choiceLists, [:])
+        XCTAssertEqual(foodLog(single: [solids: "banana", formula: ""]).choiceLists, [solids: ["banana"]])
+        XCTAssertEqual(foodLog().choiceLists, [:])
     }
 
     func testRecentEntriesNameAndApplyChoices() {
         let entry = RecentEntry(indicators: [formula, solids], indicatorVolumes: [formula: 90],
-                                indicatorAmounts: [solids: TypedAmount(amount: 3, unit: "bites")], indicatorChoices: [solids: "banana"])
-        XCTAssertEqual(recentEntryText(entry, chore: withFoods, volumeUnit: "ml"), "\(formula) 90 mL + \(solids) banana 3 bites")
-        XCTAssertEqual(applyRecentEntry(entry, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [solids: "banana"])
-        // A food the type no longer offers isn't picked.
-        let gone = RecentEntry(indicators: [solids], indicatorVolumes: nil, indicatorAmounts: nil, indicatorChoices: [solids: "kiwi"])
-        XCTAssertEqual(applyRecentEntry(gone, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [:])
+                                indicatorAmounts: [solids: TypedAmount(amount: 3, unit: "bites")],
+                                indicatorChoices: [solids: "avocado, banana"], indicatorChoiceLists: [solids: ["avocado", "banana"]])
+        XCTAssertEqual(recentEntryText(entry, chore: withFoods, volumeUnit: "ml"), "\(formula) 90 mL + \(solids) avocado, banana 3 bites")
+        // Picked in the order the type offers them.
+        XCTAssertEqual(applyRecentEntry(entry, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [solids: ["banana", "avocado"]])
+        // A food the type no longer offers isn't picked; the rest are.
+        let gone = RecentEntry(indicators: [solids], indicatorVolumes: nil, indicatorAmounts: nil, indicatorChoiceLists: [solids: ["kiwi", "avocado"]])
+        XCTAssertEqual(applyRecentEntry(gone, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [solids: ["avocado"]])
+        let none = RecentEntry(indicators: [solids], indicatorVolumes: nil, indicatorAmounts: nil, indicatorChoices: [solids: "kiwi"])
+        XCTAssertEqual(applyRecentEntry(none, chore: withFoods, labels: sheetTypes(withFoods, log: nil), unit: "mL").choices, [:])
+        // A recent entry from a server before lists names its one choice.
+        let before = RecentEntry(indicators: [solids], indicatorVolumes: nil, indicatorAmounts: nil, indicatorChoices: [solids: "banana"])
+        XCTAssertEqual(recentEntryText(before, chore: withFoods, volumeUnit: "ml"), "\(solids) banana")
+    }
+
+    /// A log queued before lists shows its one choice while it waits.
+    func testAQueuedLogKeepsItsChoices() {
+        let old = CreateLogRequest(choreId: feed.id, note: nil, indicators: [solids], date: nil, hour: nil, completedAt: nil, volumeML: nil,
+                                   userId: nil, indicatorVolumes: nil, followUpMinutes: nil, followUpTime: nil, indicatorChoices: [solids: "pear"])
+        XCTAssertEqual(PendingLog(body: old, fallbackUserId: 1).indicatorChoiceLists, [solids: ["pear"]])
+        let new = CreateLogRequest(choreId: feed.id, note: nil, indicators: [solids], date: nil, hour: nil, completedAt: nil, volumeML: nil,
+                                   userId: nil, indicatorVolumes: nil, followUpMinutes: nil, followUpTime: nil, indicatorChoiceLists: [solids: ["carrot", "chicken"]])
+        XCTAssertEqual(PendingLog(body: new, fallbackUserId: 1).indicatorChoiceLists, [solids: ["carrot", "chicken"]])
     }
 
     func testManageSavesChoicesOnlyForAnAmountActivity() {

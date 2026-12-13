@@ -110,6 +110,31 @@ type myDataLog struct {
 	Activity  string `json:"activity,omitempty"`
 }
 
+// MarshalJSON gives the log as the API does, with its household and
+// activity: the embedded log's own MarshalJSON would otherwise be the whole
+// answer.
+func (l myDataLog) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal(l.ChoreLog)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return nil, err
+	}
+	for key, value := range map[string]string{"household": l.Household, "activity": l.Activity} {
+		if value == "" {
+			continue
+		}
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		fields[key] = encoded
+	}
+	return json.Marshal(fields)
+}
+
 type myDataDayNote struct {
 	HouseholdID int64     `json:"householdId"`
 	Household   string    `json:"household"`

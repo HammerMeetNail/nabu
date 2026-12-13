@@ -88,11 +88,11 @@ func typeAmount(_ chore: Chore, label: String, log: ChoreLog?) -> TypeAmount {
 }
 
 /// The choices a sheet offers for a type: the activity's, and the log's own
-/// pick when the type no longer offers it, so an edit never drops it. PWA
+/// picks the type no longer offers, so an edit never drops them. PWA
 /// `typeChoices`.
 func typeChoices(_ chore: Chore, label: String, log: ChoreLog?) -> [String] {
     var choices = chore.option(for: label).choices
-    if let picked = log?.indicatorChoices?[label], !picked.isEmpty, !choices.contains(picked) { choices.append(picked) }
+    for picked in log?.choiceLists[label] ?? [] where !choices.contains(picked) { choices.append(picked) }
     return choices
 }
 
@@ -117,18 +117,19 @@ func parseChoices(_ text: String) -> [String] {
     return Array(out.prefix(maxTypeChoices))
 }
 
-/// A type as Activity names it: its icon, and its choice if the log has one
-/// ("🥣 banana").
+/// A type as Activity names it: its icon, and its choices if the log has any
+/// ("🥣 carrot, chicken").
 func typeShortName(_ label: String, log: ChoreLog) -> String {
     let icon = label.split(separator: " ").first.map(String.init) ?? ""
-    guard let choice = log.indicatorChoices?[label], !choice.isEmpty else { return icon }
-    return "\(icon) \(choice)"
+    let choices = (log.choiceLists[label] ?? []).joined(separator: ", ")
+    return choices.isEmpty ? icon : "\(icon) \(choices)"
 }
 
 /// A recent entry's chip text: "Formula 120 mL + Solids banana 3 bites".
 func recentEntryText(_ entry: RecentEntry, chore: Chore, volumeUnit: String) -> String {
     entry.indicators.map { label in
-        let name = entry.indicatorChoices?[label].map { "\(label) \($0)" } ?? label
+        let choices = (entry.choiceLists[label] ?? []).joined(separator: ", ")
+        let name = choices.isEmpty ? label : "\(label) \(choices)"
         if let ml = entry.indicatorVolumes?[label] {
             return "\(name) \(formatChoreAmount(ml, chore: chore, volumeUnit: volumeUnit))"
         }
@@ -141,18 +142,18 @@ func recentEntryText(_ entry: RecentEntry, chore: Chore, volumeUnit: String) -> 
 /// input text. An amount in the log's unit converts to the sheet's unit; one
 /// in its own unit is kept only while the type still records in that unit,
 /// and a choice only while the type still offers it. Every other type's
-/// amount and choice is cleared. PWA `apply-recent-entry`.
+/// amount and choices are cleared. PWA `apply-recent-entry`.
 func applyRecentEntry(_ entry: RecentEntry, chore: Chore, labels: [String], unit: String)
-    -> (indicators: [String], volumeTexts: [String: String], ownTexts: [String: String], choices: [String: String]) {
+    -> (indicators: [String], volumeTexts: [String: String], ownTexts: [String: String], choices: [String: [String]]) {
     let selected = labels.filter { entry.indicators.contains($0) }
     var volumeTexts: [String: String] = [:]
     var ownTexts: [String: String] = [:]
-    var choices: [String: String] = [:]
+    var choices: [String: [String]] = [:]
     for label in labels {
         let on = selected.contains(label)
-        if on, let picked = entry.indicatorChoices?[label], chore.option(for: label).choices.contains(picked) {
-            choices[label] = picked
-        }
+        let offered = chore.option(for: label).choices
+        let picked = on ? offered.filter { (entry.choiceLists[label] ?? []).contains($0) } : []
+        if !picked.isEmpty { choices[label] = picked }
         switch typeAmount(chore, label: label, log: nil) {
         case .log:
             volumeTexts[label] = on ? AmountUnits.inputText(entry.indicatorVolumes?[label], unit: unit) : ""

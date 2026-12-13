@@ -146,7 +146,7 @@ final class AppEnvironment {
                 indicatorLabels: ["Formula", "Breast", "Solids"],
                 indicatorDefaults: ["Formula"],
                 hasVolumeML: true,
-                indicatorOptions: ["Solids": IndicatorOption(choices: ["banana", "avocado"])]
+                indicatorOptions: ["Solids": IndicatorOption(choices: ["banana", "avocado", "pear"])]
             ),
             Chore(
                 id: 5, householdId: 1, name: "Take Vitamins", icon: "💊",
@@ -675,7 +675,8 @@ final class ReviewUITestResponses {
                 return try json(RecentAmountsResponse(amounts: [120,90,60], entries: [
                     RecentEntry(indicators: ["Formula"], indicatorVolumes: ["Formula": 120], indicatorAmounts: nil),
                     RecentEntry(indicators: ["Formula", "Solids"], indicatorVolumes: ["Formula": 90, "Solids": 40],
-                                indicatorAmounts: nil, indicatorChoices: ["Solids": "banana"]),
+                                indicatorAmounts: nil, indicatorChoices: ["Solids": "banana, pear"],
+                                indicatorChoiceLists: ["Solids": ["banana", "pear"]]),
                 ]))
             }
             return try json(RecentAmountsResponse(amounts: [120,90,60]))

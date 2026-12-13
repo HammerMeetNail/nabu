@@ -1299,25 +1299,33 @@ final class NabuHomeLogFlowUITests: XCTestCase {
         XCTAssertTrue(cell(named: "Feed Baby").waitForExistence(timeout: 5))
     }
 
-    /// A recent feed picks its type's choice too: Solids' food, from the list
-    /// Manage keeps (PWA `feed-baby-food-choices.spec.js`).
-    func testRecentFeedPicksSolidsFood() throws {
+    /// A recent feed picks its type's choices too: Solids' foods, from the
+    /// list Manage keeps, and a tap turns one on or off
+    /// (PWA `feed-baby-food-choices.spec.js`).
+    func testRecentFeedPicksSolidsFoods() throws {
         openLogSheet(forChore: "Feed Baby")
-        let recentFeed = app.buttons["Formula 90 mL + Solids banana 40 mL"]
+        let recentFeed = app.buttons["Formula 90 mL + Solids banana, pear 40 mL"]
         XCTAssertTrue(recentFeed.waitForExistence(timeout: 5))
         for _ in 0..<8 {
             if recentFeed.isHittable { break }
             app.swipeUp()
         }
         recentFeed.tap()
-        let food = app.buttons["indicator-choice-picker"]
+        let banana = app.buttons["indicator-choice-banana"]
+        let avocado = app.buttons["indicator-choice-avocado"]
+        let pear = app.buttons["indicator-choice-pear"]
         for _ in 0..<8 {
-            if food.exists && food.isHittable { break }
+            if avocado.exists && avocado.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(food.exists, "Solids, now on, offers its foods")
-        XCTAssertTrue(food.label.contains("banana") || (food.value as? String) == "banana",
-                      "the recent feed picked banana: \(food.label) \(String(describing: food.value))")
+        XCTAssertTrue(avocado.exists, "Solids, now on, offers its foods")
+        XCTAssertTrue(banana.isSelected, "the recent feed picked banana")
+        XCTAssertTrue(pear.isSelected, "the recent feed picked pear")
+        XCTAssertFalse(avocado.isSelected)
+        avocado.tap()
+        pear.tap()
+        XCTAssertTrue(avocado.isSelected, "a tap picks avocado too")
+        XCTAssertFalse(pear.isSelected, "a tap takes pear off")
 
         saveLog()
 

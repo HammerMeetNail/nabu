@@ -42,6 +42,11 @@
           "unit": "bites"
         }
       },
+      "indicatorChoiceLists": {
+        "🥣 solids": [
+          "banana"
+        ]
+      },
       "indicatorChoices": {
         "🥣 solids": "banana"
       },
@@ -68,6 +73,11 @@
           "amount": 4,
           "unit": "bites"
         }
+      },
+      "indicatorChoiceLists": {
+        "🥣 solids": [
+          "banana"
+        ]
       },
       "indicatorChoices": {
         "🥣 solids": "banana"
