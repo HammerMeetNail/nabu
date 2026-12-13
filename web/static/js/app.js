@@ -1731,7 +1731,7 @@ export async function init() {
         setNumberInputEnabled(volumeSelect, on);
       }
       const choiceSelect = row?.querySelector(".indicator-choice-select");
-      if (choiceSelect) choiceSelect.disabled = !actionEl.classList.contains("log-chip--on");
+      if (choiceSelect) choiceSelect.disabled = choiceSelect.hidden = !actionEl.classList.contains("log-chip--on");
       // Record the in-progress selection so a re-render of the open sheet
       // preserves it instead of re-echoing the latest log's indicators
       // (which would silently re-select a med the user just deselected).
@@ -3210,6 +3210,7 @@ export async function init() {
         input.inputMode = unit.toLowerCase() === 'oz' ? 'decimal' : 'numeric';
         syncNumberInput(input, unit);
       });
+      sheet.querySelectorAll('.indicator-log-unit').forEach(label => { label.textContent = unit; });
       draft.recentRequested = false;
       ensureSheetRecentAmounts(document.querySelector('#app'));
       return;
