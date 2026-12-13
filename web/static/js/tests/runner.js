@@ -3192,8 +3192,10 @@ describe("Activity types: hide, own unit, no amount", () => {
     const solids = field(doc, ".indicator-own-amount", "🥣 solids");
     assert.equal(solids.value, "4");
     assert.equal(solids.closest(".indicator-own-field").dataset.unit, "bites");
-    assert.equal(doc.querySelector(".indicator-own-unit").textContent, "bites");
+    assert.equal(solids.closest(".indicator-own-field").querySelector(".indicator-own-unit").textContent, "bites");
     assert.equal(field(doc, ".indicator-volume-select", "🍼 formula").value, "120");
+    // An amount in the log's unit names it too, so every amount reads alike.
+    assert.equal(field(doc, ".indicator-volume-select", "🍼 formula").closest(".indicator-amount-field").querySelector(".indicator-log-unit").textContent, "mL");
     assert.equal(field(doc, ".indicator-volume-select", "🥣 solids"), null);
     const snackRow = [...doc.querySelectorAll("[data-action='toggle-indicator']")].find(el => el.dataset.label === "🍪 snack").closest(".indicator-row");
     assert.equal(snackRow.querySelector("input"), null);

@@ -480,14 +480,13 @@ function renderIndicatorChip(label, on) {
   return `<button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>`;
 }
 
-// A type with choices ("banana" for solids) picks one on a line of its own
-// under the type and its amount. Like an amount, it's off until the type is
-// selected.
+// A type with choices ("banana" for solids) picks one in its amount's column,
+// under the amount. Like an amount, it's hidden until the type is selected.
 function renderIndicatorChoice(label, on, choices, picked) {
   if (!choices?.length) return "";
   const options = [`<option value="">Choose…</option>`].concat(choices.map(choice =>
     `<option value="${escapeHTML(choice)}"${choice === picked ? " selected" : ""}>${escapeHTML(choice)}</option>`));
-  return `<select class="select-input indicator-choice-select" data-indicator="${escapeHTML(label)}" aria-label="${escapeHTML(label)} choice"${on ? "" : " disabled"}>${options.join("")}</select>`;
+  return `<select class="select-input indicator-choice-select" data-indicator="${escapeHTML(label)}" aria-label="${escapeHTML(label)} choice"${on ? "" : " disabled hidden"}>${options.join("")}</select>`;
 }
 
 // A type with its own unit ("4 bites" of solids): its amount sits beside it
@@ -495,7 +494,7 @@ function renderIndicatorChoice(label, on, choices, picked) {
 function renderIndicatorOwnRow(label, on, amount, unit, choice = "") {
   return `<div class="indicator-row">
     ${renderIndicatorChip(label, on)}
-    <div class="indicator-own-field" data-unit="${escapeHTML(unit)}">
+    <div class="indicator-own-field indicator-amount-field" data-unit="${escapeHTML(unit)}">
       ${renderNumberInput({className: 'indicator-own-amount', label: `${label} amount in ${unit}`, pickerLabel: `Choose ${label} amount`, indicator: label, unit, value: amount ?? '', disabled: !on})}
       <span class="indicator-own-unit">${escapeHTML(unit)}</span>
     </div>
@@ -509,10 +508,15 @@ function renderIndicatorChipRow(label, on, choice = "") {
   return `<div class="indicator-row indicator-row--no-amount">${renderIndicatorChip(label, on)}</div>`;
 }
 
+// A type's amount in the log's unit, which follows it as a type's own unit
+// does, so every amount reads "90 mL" or "3 bites".
 function renderIndicatorVolumeRow(label, on, selectedML = null, unit = "mL", choice = "") {
   return `<div class="indicator-row">
-    <button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>
-    ${renderNumberInput({className: 'indicator-volume-select', label: `${label} amount`, pickerLabel: `Choose ${label} amount`, indicator: label, unit, value: amountInputValue(selectedML, unit), disabled: !on})}
+    ${renderIndicatorChip(label, on)}
+    <div class="indicator-amount-field">
+      ${renderNumberInput({className: 'indicator-volume-select', label: `${label} amount`, pickerLabel: `Choose ${label} amount`, indicator: label, unit, value: amountInputValue(selectedML, unit), disabled: !on})}
+      <span class="indicator-own-unit indicator-log-unit">${escapeHTML(unit)}</span>
+    </div>
     ${choice}
   </div>`;
 }
@@ -532,7 +536,8 @@ function renderIndicatorVolumeRow(label, on, selectedML = null, unit = "mL", cho
 export function renderLogSheet(chore, log, date, members, currentUserId, cachedVolumeML = null, opts = {}) {
   const selectedUnit = opts.metricUnit || log?.metricUnit || (isVolumeMetric(chore) ? (opts.volumeUnit === 'oz' ? 'oz' : 'mL') : chore.metricUnit || 'mL');
   chore = {...chore, metricUnit:selectedUnit};
-  const unitField = chore.hasVolumeML ? `<label for="log-metric-unit" class="field-label">Unit</label><select id="log-metric-unit" class="select-input">${amountUnitOptions(selectedUnit).map(unit => `<option value="${escapeHTML(unit)}"${unit === selectedUnit ? ' selected' : ''}>${escapeHTML(unit)}</option>`).join('')}</select>` : '';
+  const unitSelect = `<select id="log-metric-unit" class="select-input">${amountUnitOptions(selectedUnit).map(unit => `<option value="${escapeHTML(unit)}"${unit === selectedUnit ? ' selected' : ''}>${escapeHTML(unit)}</option>`).join('')}</select>`;
+  const unitField = chore.hasVolumeML ? `<label for="log-metric-unit" class="field-label">Unit</label>${unitSelect}` : '';
   const title = `${escapeHTML(chore.icon)} ${escapeHTML(chore.name)}`;
   const noteVal = log ? escapeHTML(log.note || "") : "";
   const titleVal = log?.title ? escapeHTML(log.title) : "";
@@ -582,15 +587,16 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
           : (prevIndicatorSet.has(label) ? ((cachedIndicatorVolumes?.[label]) ?? null) : null);
         return renderIndicatorVolumeRow(label, on, volume, selectedUnit, choice);
       }).join("");
+      // The log's unit heads the amounts, beside "Type"; an amount in it
+      // shows it after the number.
       return `<div class="sheet-indicator-row sheet-indicator-amounts">
         <div class="indicator-amount-fields">
-          <div class="indicator-amount-headings" aria-hidden="true">
-            <span class="field-label">Type</span>
-            <span class="field-label">Amount</span>
+          <div class="indicator-amount-headings">
+            <span class="field-label" aria-hidden="true">Type</span>
+            <span class="indicator-unit-field">${unitField}</span>
           </div>
           <div class="indicator-rows">${rows}</div>
         </div>
-        <div class="indicator-unit-field">${unitField}</div>
       </div>`;
     }
 
@@ -713,10 +719,11 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
       </div>`;
     })() : "";
 
+    // One line until it has more to show; the placeholder names it.
     const noteSection = `
     <div class="sheet-note-row">
-      <label for="log-note" class="field-label">Note (optional)</label>
-      <textarea id="log-note" class="text-input" rows="2" maxlength="2000" placeholder="Add a note…">${noteVal}</textarea>
+      <label for="log-note" class="sr-only">Note (optional)</label>
+      <textarea id="log-note" class="text-input" rows="${noteVal ? 3 : 1}" maxlength="2000" placeholder="Add a note…">${noteVal}</textarea>
     </div>`;
 
   const showWhen = opts.showWhen === true;
@@ -747,20 +754,15 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
     </div>`;
   })() : "";
 
-  const actions = log
-    ? `<button type="button" class="btn btn-primary btn-full"
+  const save = log
+    ? `<button type="button" class="btn btn-primary"
         data-action="save-log"
         data-log-id="${log.id}"
         data-chore-id="${chore.id}"
         data-date="${escapeHTML(date)}">
         Update
-      </button>
-      <button type="button" class="btn btn-danger btn-full mt-2"
-        data-action="undo-chore"
-        data-log-id="${log.id}">
-        Remove log
       </button>`
-    : `<button type="button" class="btn btn-primary btn-full"
+    : `<button type="button" class="btn btn-primary"
         data-action="save-log"
         data-log-id=""
         data-chore-id="${chore.id}"
@@ -769,9 +771,16 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
         data-completed-at="${new Date().toISOString()}">
         Log
       </button>`;
+  const removeLogBtn = log
+    ? `<button type="button" class="btn btn-danger btn-full"
+        data-action="undo-chore"
+        data-log-id="${log.id}">
+        Remove log
+      </button>`
+    : "";
 
   const removeScheduleBtn = !log && opts.scheduleId
-    ? `<button type="button" class="btn btn-danger btn-full mt-2"
+    ? `<button type="button" class="btn btn-danger btn-full"
         data-action="delete-schedule"
         data-schedule-id="${opts.scheduleId}">
         Remove from schedule
@@ -797,11 +806,12 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
       ${noteSection}
       ${durationInput}
       ${durationTimerSection}
-      ${actions}
+      ${removeLogBtn}
       ${removeScheduleBtn}
-      <button type="button" class="btn btn-ghost btn-full sheet-cancel-btn" data-action="close-sheet">
-        Cancel
-      </button>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-ghost sheet-cancel-btn" data-action="close-sheet">Cancel</button>
+        ${save}
+      </div>
     </div>`;
 }
 

@@ -12,6 +12,23 @@ async function boxes(page, ...locators) {
   }), handles);
 }
 
+// A type activity's shared unit heads its amounts, at the right of "Type",
+// and each amount names its unit after the number: "90 mL", "3 bites".
+async function expectHeaded(page, amount, unit) {
+  const cell = amount.locator('xpath=ancestor::div[contains(@class, "indicator-amount-field")][1]');
+  const label = cell.locator('.indicator-own-unit');
+  const [amountBox, unitBox, cellBox, labelBox] = await boxes(page, amount, unit, cell, label);
+  expect(unitBox.y + unitBox.height).toBeLessThanOrEqual(amountBox.y + 1);
+  expect(unitBox.height).toBeGreaterThanOrEqual(44);
+  expect(unitBox.width).toBeGreaterThanOrEqual(60);
+  expect(Math.abs(unitBox.x + unitBox.width - (cellBox.x + cellBox.width))).toBeLessThanOrEqual(1);
+  expect(unitBox.x + unitBox.width).toBeLessThanOrEqual(page.viewportSize().width);
+  expect(amountBox.height).toBeGreaterThanOrEqual(44);
+  expect(amountBox.width).toBeGreaterThanOrEqual(76);
+  expect(labelBox.x).toBeGreaterThanOrEqual(amountBox.x + amountBox.width);
+  expect(Math.abs(labelBox.y + labelBox.height / 2 - (amountBox.y + amountBox.height / 2))).toBeLessThanOrEqual(2);
+}
+
 for (const [name, metricUnit] of [['Baby Meds', 'mg'], ['Bottle', 'mL']]) {
   test(`${name} keeps amount and unit aligned across screen sizes and editing`, async ({page}) => {
     const {chore} = await fixture(page, {name, metricUnit});
@@ -63,7 +80,7 @@ for (const [name, metricUnit] of [['Baby Meds', 'mg'], ['Bottle', 'mL']]) {
   });
 }
 
-test('default Feed Baby keeps its shared unit beside the amount inputs', async ({page}) => {
+test('default Feed Baby heads its amounts with their shared unit', async ({page}) => {
   const {headers} = await fixture(page);
   expect((await page.request.post('/api/chores/seed-defaults', {headers})).ok()).toBeTruthy();
   const {chores} = await (await page.request.get('/api/chores')).json();
@@ -74,16 +91,7 @@ test('default Feed Baby keeps its shared unit beside the amount inputs', async (
   const formula = page.getByRole('spinbutton', {name: '🍼 formula amount'});
   const breast = page.getByRole('spinbutton', {name: '🤱 breast amount'});
   const unit = page.getByLabel('Unit', {exact: true});
-  const expectAligned = async () => {
-    const [amountBox, unitBox] = await boxes(page, formula, unit);
-    expect(Math.abs(amountBox.y - unitBox.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(amountBox.height - unitBox.height)).toBeLessThanOrEqual(1);
-    expect(amountBox.height).toBeGreaterThanOrEqual(44);
-    expect(amountBox.width).toBeGreaterThanOrEqual(76);
-    expect(unitBox.width).toBeGreaterThanOrEqual(96);
-    expect(unitBox.x).toBeGreaterThanOrEqual(amountBox.x + amountBox.width);
-    expect(unitBox.x + unitBox.width).toBeLessThanOrEqual(page.viewportSize().width);
-  };
+  const expectAligned = () => expectHeaded(page, formula, unit);
 
   for (const width of [320, 390, 960]) {
     await page.setViewportSize({width, height: 844});
@@ -114,13 +122,15 @@ test('default Feed Baby keeps its shared unit beside the amount inputs', async (
   await unit.selectOption('oz');
   await expect(formula).toHaveValue('120');
   await expect(breast).toHaveValue('30');
+  // Each amount names the unit it's now in.
+  await expect(page.locator('.indicator-log-unit')).toHaveText(['oz', 'oz']);
   await page.getByRole('button', {name: 'Cancel', exact: true}).click();
   await page.locator(`[data-action="view-log"][data-log-id="${log.id}"]`).click();
   await expect(unit).toHaveValue('mL');
   await expectAligned();
 });
 
-test('medication with custom types keeps one inline unit and preserves toggled amounts', async ({page}) => {
+test('medication with custom types keeps one shared unit and preserves toggled amounts', async ({page}) => {
   const {chore} = await fixture(page, {
     name: 'Cat Meds', metricUnit: 'mg',
     indicatorLabels: ['Morning dose', 'Evening dose'],
@@ -132,12 +142,7 @@ test('medication with custom types keeps one inline unit and preserves toggled a
   const unit = page.getByLabel('Unit', {exact: true});
   for (const width of [320, 390, 960]) {
     await page.setViewportSize({width, height: 844});
-    const [amountBox, unitBox] = await boxes(page, morning, unit);
-    expect(Math.abs(amountBox.y - unitBox.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(amountBox.height - unitBox.height)).toBeLessThanOrEqual(1);
-    expect(amountBox.height).toBeGreaterThanOrEqual(44);
-    expect(unitBox.x).toBeGreaterThanOrEqual(amountBox.x + amountBox.width);
-    expect(unitBox.x + unitBox.width).toBeLessThanOrEqual(width);
+    await expectHeaded(page, morning, unit);
   }
   await unit.selectOption('tablets');
   await morning.fill('2');
@@ -148,8 +153,10 @@ test('medication with custom types keeps one inline unit and preserves toggled a
   await expect(unit).toHaveCount(1);
   await evening.press('Tab');
   await expect(page.getByRole('combobox', {name: 'Choose Evening dose amount', exact: true})).toBeFocused();
+  // The unit heads the amounts, so it comes before them.
+  await unit.focus();
   await page.keyboard.press('Tab');
-  await expect(unit).toBeFocused();
+  await expect(page.getByRole('button', {name: 'Morning dose', exact: true})).toBeFocused();
   await page.getByRole('button', {name: 'Morning dose', exact: true}).click();
   await expect(morning).toHaveValue('2');
   await page.locator('[data-action="save-log"]').click();

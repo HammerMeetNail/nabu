@@ -140,7 +140,8 @@ test.describe('Feed Baby types', () => {
     await expect(ownAmount(page, SOLIDS)).toBeHidden();
     await chip(page, SOLIDS).click();
     await expect(ownAmount(page, SOLIDS)).toBeVisible();
-    await expect(page.locator('.indicator-own-unit')).toHaveText('bites');
+    await expect(page.locator('.indicator-own-field .indicator-own-unit')).toHaveText('bites');
+    await expect(page.locator('.indicator-log-unit')).toHaveText(['mL', 'mL']);
     await volume(page, FORMULA).fill('200');
     await ownAmount(page, SOLIDS).fill('4');
     await saveLog(page);

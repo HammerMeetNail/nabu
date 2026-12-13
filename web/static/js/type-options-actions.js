@@ -64,7 +64,7 @@ registerActions("click", {
       if (choice) {
         const picked = entry.indicatorChoices?.[label];
         choice.value = on && [...choice.options].some(o => o.value === picked) ? picked : "";
-        choice.disabled = !on;
+        choice.disabled = choice.hidden = !on;
       }
     });
     sheet.querySelectorAll(".recent-entry-chip").forEach(chip => chip.classList.toggle("volume-recent-chip--active", chip === el));
