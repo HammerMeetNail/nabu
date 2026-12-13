@@ -16,11 +16,15 @@ type ChoreLog struct {
 	Note             string         `json:"note"`
 	Indicators       []string       `json:"indicators"`
 	IndicatorVolumes map[string]int `json:"indicatorVolumes,omitempty"`
-	SlotHour         *int           `json:"slotHour,omitempty"` // calendar hour (0-23) the log was made from; nil = anytime
-	CreatedAt        time.Time      `json:"createdAt"`
-	LogDate          *string        `json:"-"`
-	VolumeML         *int           `json:"volumeML,omitempty"`
-	Rating           *int           `json:"rating,omitempty"`
+	// IndicatorAmounts holds the amounts of types with their own unit ("3
+	// bites" of solids). IndicatorVolumes holds those in the log's unit, which
+	// every volume total adds; these are never added to them.
+	IndicatorAmounts map[string]TypedAmount `json:"indicatorAmounts,omitempty"`
+	SlotHour         *int                   `json:"slotHour,omitempty"` // calendar hour (0-23) the log was made from; nil = anytime
+	CreatedAt        time.Time              `json:"createdAt"`
+	LogDate          *string                `json:"-"`
+	VolumeML         *int                   `json:"volumeML,omitempty"`
+	Rating           *int                   `json:"rating,omitempty"`
 	// DurationSeconds records elapsed time for duration-metric chores (Phase 3),
 	// produced e.g. by the duration timer (Phase 5.2). nil = no duration.
 	DurationSeconds *int `json:"durationSeconds,omitempty"`
@@ -32,6 +36,12 @@ type ChoreLog struct {
 	IdempotencyKey     string `json:"-"`
 	IdempotencyActorID int64  `json:"-"`
 	IdempotencyHash    string `json:"-"`
+}
+
+// TypedAmount is an amount in its own unit.
+type TypedAmount struct {
+	Amount int    `json:"amount"`
+	Unit   string `json:"unit"`
 }
 
 type DailySummary struct {
@@ -59,6 +69,9 @@ type Store interface {
 	// Keys are chore IDs; chores with no logs are absent from the map.
 	LatestPerChore(ctx context.Context, householdID int64) (map[int64]ChoreLog, error)
 	RecentAmounts(ctx context.Context, householdID, choreID int64, units ...string) ([]int, error)
+	// RecentEntries returns at most limit of the chore's latest logs that have
+	// types, in unit's group (AmountUnit), newest first.
+	RecentEntries(ctx context.Context, householdID, choreID int64, unit string, limit int) ([]ChoreLog, error)
 	// HistoryLogs returns logs between start and end (exclusive), ordered
 	// newest-first, and whether older logs exist before start.
 	HistoryLogs(ctx context.Context, householdID int64, start, end time.Time) (logs []ChoreLog, hasMore bool, err error)

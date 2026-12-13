@@ -38,6 +38,9 @@ struct LogSheet: View {
     @State private var submissionKey = UUID().uuidString
     @State private var submissionStarted = false
     @State private var recentAmounts: [Int] = []
+    @State private var recentEntries: [RecentEntry] = []
+    /// Amounts of types with their own unit ("bites"), as typed.
+    @State private var ownAmountTexts: [String: String] = [:]
     @FocusState private var focusedAmount: String?
     @State private var amountText = ""
     @State private var indicatorAmountTexts: [String: String] = [:]
@@ -85,15 +88,21 @@ struct LogSheet: View {
                         ForEach(AmountUnits.options(selectedUnit), id: \.self) { unit in Text(unit).tag(unit) }
                     }.pickerStyle(.menu).accessibilityIdentifier("log-unit-picker")
                 }
-                if chore.hasVolumeML && !recentVolumeValues.isEmpty {
+                // A type activity (Feed Baby) offers whole recent feeds, types
+                // and amounts together; any other amount activity, amounts.
+                if chore.hasVolumeML && hasIndicators && !recentEntries.isEmpty {
+                    Section("Recent") {
+                        recentEntryChips
+                    }
+                } else if chore.hasVolumeML && !hasIndicators && !recentVolumeValues.isEmpty {
                     Section("Recent") {
                         recentVolumeChips
                     }
                 }
 
-                if hasIndicators && chore.hasVolumeML {
+                if hasIndicators && chore.hasVolumeML && !sheetLabels.isEmpty {
                     Section("Type") {
-                        ForEach(chore.indicatorLabels, id: \.self) { label in
+                        ForEach(sheetLabels, id: \.self) { label in
                             let isOn = selectedIndicators.contains(label)
                             if stacksRows {
                                 typeRow(label, isOn: isOn, stacked: true)
@@ -110,7 +119,7 @@ struct LogSheet: View {
                             }
                         }
                     }
-                } else if hasIndicators {
+                } else if hasIndicators && !sheetLabels.isEmpty {
                     Section("How did it go?") {
                         chipGrid
                     }
@@ -259,15 +268,20 @@ struct LogSheet: View {
         .task(id: selectedUnit) {
             guard !selectedUnit.isEmpty, chore.hasVolumeML else { return }
             let unit = selectedUnit
-            recentAmounts = state.recentAmountUnits[chore.id] == unit ? (state.recentAmounts[chore.id] ?? []) : []
+            let cached = state.recentAmountUnits[chore.id] == unit
+            recentAmounts = cached ? (state.recentAmounts[chore.id] ?? []) : []
+            recentEntries = cached ? (state.recentEntries[chore.id] ?? []) : []
             if let amounts = await logStore.loadRecentAmounts(choreId: chore.id, state: state, unit: unit), !Task.isCancelled, unit == selectedUnit {
                 recentAmounts = amounts
+                recentEntries = state.recentEntries[chore.id] ?? []
             }
         }
     }
 
     private var hasWhenPicker: Bool { true }
     private var hasIndicators: Bool { !chore.indicatorLabels.isEmpty }
+    /// The types this sheet offers: hidden ones only on a log that used them.
+    private var sheetLabels: [String] { sheetTypes(chore, log: log) }
 
     private var recentVolumeValues: [Int] { recentAmounts }
 
@@ -294,11 +308,18 @@ struct LogSheet: View {
             }
             .buttonStyle(.plain)
 
-            if isOn {
+            switch typeAmount(chore, label: label, log: log) {
+            case .none:
+                // A type without an amount is just its chip.
+                EmptyView()
+            case .own(let unit) where isOn:
+                ownAmountField(label, unit: unit)
+                    .frame(maxWidth: stacked ? .infinity : 140)
+            case .log where isOn:
                 volumePicker(id: label)
                     .frame(maxWidth: stacked ? .infinity : 140)
-            } else if !stacked {
-                Spacer().frame(width: 140)
+            default:
+                if !stacked { Spacer().frame(width: 140) }
             }
         }
     }
@@ -322,6 +343,23 @@ struct LogSheet: View {
                 .accessibilityIdentifier(hasIndicators ? "indicator-amount-input" : "amount-input")
             NumberChoiceButton(text: text, title: hasIndicators ? "Choose \(id) amount" : "Choose amount",
                                unit: selectedUnit) { focusedAmount = nil }
+        }
+    }
+
+    /// A type's amount in its own unit: a whole number, then the unit.
+    private func ownAmountField(_ label: String, unit: String) -> some View {
+        let text = Binding(get: { ownAmountTexts[label] ?? "" }, set: { ownAmountTexts[label] = $0 })
+        return HStack(spacing: 4) {
+            TextField("Amount", text: text)
+                .keyboardType(.numberPad)
+                .focused($focusedAmount, equals: "own:\(label)")
+                .accessibilityLabel("\(label) amount in \(unit)")
+                .accessibilityIdentifier("indicator-own-amount-input")
+            Text(unit)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+            NumberChoiceButton(text: text, title: "Choose \(label) amount", unit: unit) { focusedAmount = nil }
         }
     }
 
@@ -349,6 +387,40 @@ struct LogSheet: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private var recentEntryChips: some View {
+        // One row that scrolls sideways, as tall as the amount chips were, so
+        // the types' amounts stay in view at the sheet's medium height.
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(recentEntries.enumerated()), id: \.offset) { _, entry in
+                    Button {
+                        applyEntry(entry)
+                    } label: {
+                        Text(recentEntryText(entry, chore: chore, volumeUnit: volumeUnit))
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(DesignColors.surfaceSecondary)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("recent-entry-chip")
+                }
+            }
+        }
+    }
+
+    /// Sets the sheet's types and amounts to a recent feed's (PWA
+    /// `apply-recent-entry`).
+    private func applyEntry(_ entry: RecentEntry) {
+        let applied = applyRecentEntry(entry, chore: chore, labels: sheetLabels, unit: selectedUnit)
+        selectedIndicators = applied.indicators
+        indicatorAmountTexts.merge(applied.volumeTexts) { _, new in new }
+        ownAmountTexts.merge(applied.ownTexts) { _, new in new }
     }
 
     private var recentVolumeChips: some View {
@@ -403,7 +475,7 @@ struct LogSheet: View {
 
     private var chipGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
-            ForEach(chore.indicatorLabels, id: \.self) { label in
+            ForEach(sheetLabels, id: \.self) { label in
                 Button {
                     toggleIndicator(label)
                 } label: {
@@ -436,6 +508,7 @@ struct LogSheet: View {
             rating = log.rating ?? 0
             selectedIndicators = log.indicators
             indicatorVolumes = log.indicatorVolumes ?? [:]
+            ownAmountTexts = (log.indicatorAmounts ?? [:]).mapValues { String($0.amount) }
             volumeML = log.volumeML
             durationSeconds = log.durationSeconds
             selectedSubject = log.subject
@@ -450,7 +523,8 @@ struct LogSheet: View {
             // indicators, so stray cached volumes for unselected types never
             // appear.
             if chore.hasVolumeML && hasIndicators, let latestLog = state.latestLogs[chore.id] {
-                selectedIndicators = latestLog.indicators
+                // Only the types the sheet still offers.
+                selectedIndicators = latestLog.indicators.filter { sheetLabels.contains($0) }
                 volumeML = latestLog.metricUnit == nil || latestLog.metricUnit == selectedUnit ? latestLog.volumeML : nil
                 // Only keep volumes for the types actually selected in the
                 // previous log; a cached volume for any other label must
@@ -458,8 +532,15 @@ struct LogSheet: View {
                 indicatorVolumes = (latestLog.indicatorVolumes ?? [:]).filter {
                     (latestLog.metricUnit == nil || latestLog.metricUnit == selectedUnit) && selectedIndicators.contains($0.key)
                 }
+                // An own-unit amount starts from the previous feed's while the
+                // type keeps that unit.
+                var own: [String: String] = [:]
+                for (label, recorded) in latestLog.indicatorAmounts ?? [:] where selectedIndicators.contains(label) {
+                    if typeAmount(chore, label: label, log: nil) == .own(recorded.unit) { own[label] = String(recorded.amount) }
+                }
+                ownAmountTexts = own
             } else {
-                selectedIndicators = chore.indicatorDefaults
+                selectedIndicators = chore.indicatorDefaults.filter { sheetLabels.contains($0) }
                 volumeML = initialAmountForNewLog(chore, latestLogs: state.latestLogs, unit: selectedUnit)
             }
             // Echo the latest log's subject (e.g. the previously selected
@@ -540,14 +621,26 @@ struct LogSheet: View {
 
     private func saveLog() {
         guard !isSaving else { return }
-        let texts = hasIndicators ? selectedIndicators.map { indicatorAmountTexts[$0] ?? "" } : [amountText]
-        guard texts.allSatisfy({ $0.isEmpty || AmountUnits.storedAmount($0, unit: selectedUnit) != nil }) else {
+        // Each selected type's amount goes where its kind says: the log's
+        // unit, its own unit, or nowhere.
+        let kinds = Dictionary(selectedIndicators.map { ($0, typeAmount(chore, label: $0, log: log)) }, uniquingKeysWith: { first, _ in first })
+        let logTypes = selectedIndicators.filter { kinds[$0] == .log }
+        let texts = hasIndicators ? logTypes.map { indicatorAmountTexts[$0] ?? "" } : [amountText]
+        let ownTexts = selectedIndicators.compactMap { label -> (String, String, String)? in
+            guard case .own(let unit) = kinds[label] else { return nil }
+            let text = (ownAmountTexts[label] ?? "").trimmingCharacters(in: .whitespaces)
+            return text.isEmpty ? nil : (label, text, unit)
+        }
+        guard texts.allSatisfy({ $0.isEmpty || AmountUnits.storedAmount($0, unit: selectedUnit) != nil }),
+              ownTexts.allSatisfy({ Int($0.1) != nil }) else {
             errorMessage = "Enter a valid amount."
             return
         }
         let volumeML = AmountUnits.storedAmount(amountText, unit: selectedUnit)
-        let indicatorVolumes = indicatorAmountTexts.filter { selectedIndicators.contains($0.key) }.compactMapValues { AmountUnits.storedAmount($0, unit: selectedUnit) }
-        let amounts = Array(indicatorVolumes.values) + [volumeML].compactMap { $0 }
+        let indicatorVolumes = indicatorAmountTexts.filter { logTypes.contains($0.key) }.compactMapValues { AmountUnits.storedAmount($0, unit: selectedUnit) }
+        var ownAmounts: [String: TypedAmount] = [:]
+        for (label, text, unit) in ownTexts { ownAmounts[label] = TypedAmount(amount: Int(text) ?? 0, unit: unit) }
+        let amounts = Array(indicatorVolumes.values) + [volumeML].compactMap { $0 } + ownAmounts.values.map(\.amount)
         guard amounts.allSatisfy({ (0...100000).contains($0) }), durationSeconds.map({ (0...86400).contains($0) }) ?? true else {
             errorMessage = "Amount must be 0–100000; duration must be 0–86400 seconds."
             return
@@ -592,7 +685,8 @@ struct LogSheet: View {
                         title: chore.hasRating ? .some(trimmedTitle.isEmpty ? nil : trimmedTitle) : nil,
                         durationSeconds: chore.metricType == "duration" ? .some(durationSeconds) : nil,
                         subject: chore.subjects.isEmpty ? nil : .some(selectedSubject),
-                        metricUnit: chore.hasVolumeML ? selectedUnit : nil
+                        metricUnit: chore.hasVolumeML ? selectedUnit : nil,
+                        indicatorAmounts: chore.hasVolumeML && hasIndicators ? ownAmounts : nil
                     )
                     guard state.revision == owner else { return }
                     let loader = LogDataLoader(api: logStore.api, state: state)
@@ -626,7 +720,8 @@ struct LogSheet: View {
                         rating: rating > 0 ? rating : nil,
                         title: trimmedTitle.isEmpty ? nil : trimmedTitle,
                         durationSeconds: durationSeconds, subject: selectedSubject,
-                        idempotencyKey: submissionKey, metricUnit: chore.hasVolumeML ? selectedUnit : nil
+                        idempotencyKey: submissionKey, metricUnit: chore.hasVolumeML ? selectedUnit : nil,
+                        indicatorAmounts: ownAmounts.isEmpty ? nil : ownAmounts
                     )
                     guard state.revision == owner else { return }
                     switch outcome {

@@ -201,7 +201,8 @@ struct HistoryListView: View {
                 volumeML: pending.volumeML,
                 indicatorVolumes: pending.indicatorVolumes.isEmpty ? nil : pending.indicatorVolumes,
                 title: pending.title, rating: pending.rating,
-                subject: pending.subject, metricUnit: pending.metricUnit
+                subject: pending.subject, metricUnit: pending.metricUnit,
+                indicatorAmounts: pending.indicatorAmounts.isEmpty ? nil : pending.indicatorAmounts
             )
         }
     }
@@ -320,12 +321,17 @@ struct HistoryListView: View {
                         if !log.note.isEmpty {
                             Text("· \(log.note)")
                         }
+                        // Types with an amount show it, in the log's unit or
+                        // their own ("🥣 4 bites"); the rest show their icon.
                         let volKeys = Set(log.indicatorVolumes?.keys.map { $0 } ?? [])
+                            .union(log.indicatorAmounts?.keys.map { $0 } ?? [])
                         if volKeys.isEmpty, let volume = log.volumeML {
                             Text("· \(formatChoreAmount(volume, chore: chore, volumeUnit: unit, metricUnit: log.metricUnit))")
                         }
                         let volParts = (log.indicatorVolumes ?? [:]).sorted(by: { $0.key < $1.key }).map { k, v in
                             "\(k.split(separator: " ").first ?? "") \(formatChoreAmount(v, chore: chore, volumeUnit: unit, metricUnit: log.metricUnit))"
+                        } + (log.indicatorAmounts ?? [:]).sorted(by: { $0.key < $1.key }).map { k, a in
+                            "\(k.split(separator: " ").first ?? "") \(a.amount) \(a.unit)"
                         }
                         if !volParts.isEmpty {
                             Text("· \(volParts.joined(separator: " "))")

@@ -1,0 +1,30 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/logs/recent-amounts?choreId=1&unit=mL"
+  },
+  "status": 200,
+  "response": {
+    "amounts": [
+      90,
+      120
+    ],
+    "entries": [
+      {
+        "indicatorAmounts": {
+          "🥣 solids": {
+            "amount": 4,
+            "unit": "bites"
+          }
+        },
+        "indicatorVolumes": {
+          "🍼 formula": 90
+        },
+        "indicators": [
+          "🍼 formula",
+          "🥣 solids"
+        ]
+      }
+    ]
+  }
+}

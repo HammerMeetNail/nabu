@@ -237,6 +237,12 @@ struct Chore: Codable, Identifiable, Equatable {
     /// Whom a pack made its own activity for ("Ada" for "Feed Ada"), which a
     /// rename keeps. Stats gives each baby a card.
     let namedFor: String
+    /// Per-type settings keyed by type (indicator label): whether new logs
+    /// offer it, and whether its amount is in the log's unit, its own unit
+    /// ("bites" for solids) or not recorded. A type without settings is absent.
+    let indicatorOptions: [String: IndicatorOption]
+
+    func option(for label: String) -> IndicatorOption { indicatorOptions[label] ?? IndicatorOption() }
 
     /// The template the activity started from, or nil for one a member made.
     /// Older answers carry only the predefined key.
@@ -271,9 +277,10 @@ struct Chore: Codable, Identifiable, Equatable {
         visibility = try container.decodeIfPresent(String.self, forKey: .visibility) ?? "household"
         templateKey = try container.decodeIfPresent(String.self, forKey: .templateKey) ?? ""
         namedFor = try container.decodeIfPresent(String.self, forKey: .namedFor) ?? ""
+        indicatorOptions = try container.decodeIfPresent([String: IndicatorOption].self, forKey: .indicatorOptions) ?? [:]
     }
 
-    init(id: Int, householdId: Int, name: String, icon: String, color: String, sortOrder: Int, category: String, isPredefined: Bool, predefinedKey: String?, createdBy: Int?, createdAt: Date, indicatorLabels: [String], indicatorDefaults: [String], hasVolumeML: Bool, hasRating: Bool = false, metricType: String = "none", metricUnit: String = "", subjects: [String] = [], visibility: String = "household", templateKey: String = "", namedFor: String = "") {
+    init(id: Int, householdId: Int, name: String, icon: String, color: String, sortOrder: Int, category: String, isPredefined: Bool, predefinedKey: String?, createdBy: Int?, createdAt: Date, indicatorLabels: [String], indicatorDefaults: [String], hasVolumeML: Bool, hasRating: Bool = false, metricType: String = "none", metricUnit: String = "", subjects: [String] = [], visibility: String = "household", templateKey: String = "", namedFor: String = "", indicatorOptions: [String: IndicatorOption] = [:]) {
         self.id = id
         self.householdId = householdId
         self.name = name
@@ -297,6 +304,7 @@ struct Chore: Codable, Identifiable, Equatable {
         self.visibility = visibility
         self.templateKey = templateKey
         self.namedFor = namedFor
+        self.indicatorOptions = indicatorOptions
     }
 
     enum CodingKeys: String, CodingKey {
@@ -305,8 +313,49 @@ struct Chore: Codable, Identifiable, Equatable {
         case indicatorLabels, indicatorDefaults, hasVolumeML
         case followUpEnabled, lastFollowUpMinutes
         case hasRating, metricType, metricUnit, subjects, visibility
-        case templateKey, namedFor
+        case templateKey, namedFor, indicatorOptions
     }
+}
+
+/// One type's settings (PWA `type-options.js`). `hidden` leaves the type off
+/// new logs; logs that used it keep it, and editing one still shows it.
+/// `unit` gives the type its own unit, whose amounts a log keeps in
+/// `indicatorAmounts`; empty means the log's unit. `noAmount` records none.
+struct IndicatorOption: Codable, Equatable {
+    var hidden = false
+    var unit = ""
+    var noAmount = false
+
+    init(hidden: Bool = false, unit: String = "", noAmount: Bool = false) {
+        self.hidden = hidden
+        self.unit = unit
+        self.noAmount = noAmount
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        unit = try container.decodeIfPresent(String.self, forKey: .unit) ?? ""
+        noAmount = try container.decodeIfPresent(Bool.self, forKey: .noAmount) ?? false
+    }
+
+    /// Sends only what is set, as the server stores it.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if hidden { try container.encode(true, forKey: .hidden) }
+        if !unit.isEmpty { try container.encode(unit, forKey: .unit) }
+        if noAmount { try container.encode(true, forKey: .noAmount) }
+    }
+
+    var isEmpty: Bool { !hidden && unit.isEmpty && !noAmount }
+
+    enum CodingKeys: String, CodingKey { case hidden, unit, noAmount }
+}
+
+/// An amount in its own unit ("4 bites").
+struct TypedAmount: Codable, Equatable, Hashable {
+    let amount: Int
+    let unit: String
 }
 
 // MARK: - ChoreLog
@@ -324,6 +373,8 @@ struct ChoreLog: Codable, Identifiable, Equatable {
     let createdAt: Date
     let volumeML: Int?
     let indicatorVolumes: [String: Int]?
+    /// Amounts of types with their own unit; never added to indicatorVolumes.
+    let indicatorAmounts: [String: TypedAmount]?
     let title: String?
     let rating: Int?
     /// Elapsed seconds for duration-metric chores (migration 036). nil = no duration.
@@ -331,8 +382,9 @@ struct ChoreLog: Codable, Identifiable, Equatable {
     /// Subject tag (migration 039), e.g. which twin this log is about. nil = untagged.
     let subject: String?
 
-    init(id: Int, householdId: Int, userId: Int, choreId: Int, completedAt: Date, note: String, indicators: [String], slotHour: Int?, createdAt: Date, volumeML: Int?, indicatorVolumes: [String: Int]?, title: String? = nil, rating: Int? = nil, durationSeconds: Int? = nil, subject: String? = nil, metricUnit: String? = nil) {
+    init(id: Int, householdId: Int, userId: Int, choreId: Int, completedAt: Date, note: String, indicators: [String], slotHour: Int?, createdAt: Date, volumeML: Int?, indicatorVolumes: [String: Int]?, title: String? = nil, rating: Int? = nil, durationSeconds: Int? = nil, subject: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil) {
         self.metricUnit = metricUnit
+        self.indicatorAmounts = indicatorAmounts
         self.id = id
         self.householdId = householdId
         self.userId = userId
@@ -960,4 +1012,16 @@ struct DayNoteResponse: Codable {
     let note: DayNote
 }
 
-struct RecentAmountsResponse: Codable { @EmptyIfNull var amounts: [Int] }
+struct RecentAmountsResponse: Codable {
+    @EmptyIfNull var amounts: [Int]
+    /// A type activity's latest distinct logs, types and amounts together
+    /// (absent from servers before own units).
+    @EmptyIfNull var entries: [RecentEntry] = []
+}
+
+/// One recent log of a type activity, as the log sheet offers it again.
+struct RecentEntry: Codable, Equatable {
+    @EmptyIfNull var indicators: [String]
+    let indicatorVolumes: [String: Int]?
+    let indicatorAmounts: [String: TypedAmount]?
+}

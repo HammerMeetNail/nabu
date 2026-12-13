@@ -12,13 +12,15 @@ final class ChoreStore {
                      indicatorLabels: [String] = [], indicatorDefaults: [String] = [],
                      followUpEnabled: Bool? = nil,
                      metricType: String? = nil, metricUnit: String? = nil,
-                     subjects: [String]? = nil, visibility: String? = nil) async throws -> ChoreResponse {
+                     subjects: [String]? = nil, visibility: String? = nil,
+                     indicatorOptions: [String: IndicatorOption]? = nil) async throws -> ChoreResponse {
         let body = CreateChoreRequest(
             name: name, icon: icon, color: color, category: category,
             indicatorLabels: indicatorLabels.isEmpty ? nil : indicatorLabels,
             indicatorDefaults: indicatorDefaults.isEmpty ? nil : indicatorDefaults,
             followUpEnabled: followUpEnabled,
-            metricType: metricType, metricUnit: metricUnit, subjects: subjects, visibility: visibility
+            metricType: metricType, metricUnit: metricUnit, subjects: subjects, visibility: visibility,
+            indicatorOptions: indicatorOptions?.isEmpty == false ? indicatorOptions : nil
         )
         return try await api.post("/api/chores", body: body)
     }
@@ -27,14 +29,16 @@ final class ChoreStore {
                      indicatorLabels: [String], indicatorDefaults: [String],
                      followUpEnabled: Bool? = nil,
                      metricType: String? = nil, metricUnit: String? = nil,
-                     subjects: [String]? = nil, visibility: String? = nil) async throws -> ChoreResponse {
+                     subjects: [String]? = nil, visibility: String? = nil,
+                     indicatorOptions: [String: IndicatorOption]? = nil) async throws -> ChoreResponse {
         let body = PatchChoreRequest(name: name, icon: icon, color: color, category: nil,
                               indicatorLabels: indicatorLabels,
                               indicatorDefaults: indicatorDefaults,
                               followUpEnabled: followUpEnabled,
                               metricType: metricType,
                               metricUnit: metricUnit,
-                              subjects: subjects, visibility: visibility)
+                              subjects: subjects, visibility: visibility,
+                              indicatorOptions: indicatorOptions)
         return try await api.patch("/api/chores/\(choreId)", body: body)
     }
 

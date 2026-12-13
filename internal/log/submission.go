@@ -17,12 +17,15 @@ var ErrIdempotencyConflict = errors.New("idempotency key belongs to another subm
 // CreateInput describes the original logical submission, including follow-up
 // effects. Its digest remains unchanged when the resulting log is later edited.
 type CreateInput struct {
-	MetricUnit                                  string `json:",omitempty"`
-	HouseholdID, ActorID, UserID, ChoreID       int64
-	Title, Subject                              *string
-	Note                                        string
-	Indicators                                  []string
-	IndicatorVolumes                            map[string]int
+	MetricUnit                            string `json:",omitempty"`
+	HouseholdID, ActorID, UserID, ChoreID int64
+	Title, Subject                        *string
+	Note                                  string
+	Indicators                            []string
+	IndicatorVolumes                      map[string]int
+	// Omitted when empty, so a submission without one keeps the digest it
+	// had before types had their own units.
+	IndicatorAmounts                            map[string]TypedAmount `json:",omitempty"`
 	Date, CompletedAt                           *time.Time
 	SlotHour, VolumeML, Rating, DurationSeconds *int
 	IdempotencyKey                              string `json:"-"`
@@ -36,6 +39,9 @@ func (in CreateInput) fingerprint() (string, error) {
 	}
 	if in.IndicatorVolumes == nil {
 		in.IndicatorVolumes = map[string]int{}
+	}
+	if len(in.IndicatorAmounts) == 0 {
+		in.IndicatorAmounts = nil
 	}
 	if in.CompletedAt != nil {
 		t := in.CompletedAt.UTC()

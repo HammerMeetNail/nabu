@@ -4,6 +4,7 @@ import { apiFetch } from "./api.js";
 import { isVolumeMetric, formatAmount, amountUnitOptions, amountInputValue } from './metrics.js';
 import { escapeHTML, volumeOptions, formatVolume } from "./utils.js";
 import { renderNumberInput } from './number-input.js';
+import { renderRecentEntries, sheetTypes, typeAmount } from './type-options.js';
 
 // Gear (cog) icon for the "manage chore" action — matches the gear used by
 // the Settings tab (web/templates/index.html), not a sun/asterisk shape.
@@ -475,6 +476,27 @@ function naturalWidth(field) {
   return width;
 }
 
+function renderIndicatorChip(label, on) {
+  return `<button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>`;
+}
+
+// A type with its own unit ("4 bites" of solids): its amount sits beside it
+// with that unit, apart from the amounts in the log's unit.
+function renderIndicatorOwnRow(label, on, amount, unit) {
+  return `<div class="indicator-row">
+    ${renderIndicatorChip(label, on)}
+    <div class="indicator-own-field" data-unit="${escapeHTML(unit)}">
+      ${renderNumberInput({className: 'indicator-own-amount', label: `${label} amount in ${unit}`, pickerLabel: `Choose ${label} amount`, indicator: label, unit, value: amount ?? '', disabled: !on})}
+      <span class="indicator-own-unit">${escapeHTML(unit)}</span>
+    </div>
+  </div>`;
+}
+
+// A type logged without an amount.
+function renderIndicatorChipRow(label, on) {
+  return `<div class="indicator-row indicator-row--no-amount">${renderIndicatorChip(label, on)}</div>`;
+}
+
 function renderIndicatorVolumeRow(label, on, selectedML = null, unit = "mL") {
   return `<div class="indicator-row">
     <button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>
@@ -508,14 +530,17 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
   // there is scope creep. Falls back to the chore's defaults when there is
   // no prior log. Editing an existing log always uses the log's own values.
   const volumeTypeChore = chore.hasVolumeML && (chore.indicatorLabels || []).length > 0;
+  // A new log offers only the types the activity shows; editing one also
+  // shows the log's own (see sheetTypes).
+  const labels = sheetTypes(chore, log);
   const prevIndicators = (log ? null : (volumeTypeChore ? (opts.cachedIndicators || null) : null));
-  const activeIndicators = new Set(log?.indicators || prevIndicators || (chore.indicatorDefaults || []));
+  const activeIndicators = new Set((log?.indicators || prevIndicators || (chore.indicatorDefaults || []))
+    .filter(label => log || labels.includes(label)));
   const logIndicatorVolumes = log?.indicatorVolumes || {};
   const cachedIndicatorVolumes = (log || (opts.cachedMetricUnit && opts.cachedMetricUnit !== selectedUnit) ? null : (opts.cachedIndicatorVolumes || null));
   const volumeUnit = selectedUnit.toLowerCase() === "oz" ? "oz" : "ml";
 
   const indicatorSection = (() => {
-    const labels = chore.indicatorLabels || [];
     if (labels.length === 0) return "";
 
     if (chore.hasVolumeML) {
@@ -525,6 +550,15 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
         // Only prefill a volume for a type the user actually selected in the
         // previous log; a cached volume for any other label (e.g. from an
         // older log or a recent-chip fill) must never be shown.
+        const amount = typeAmount(chore, label, log);
+        if (amount.kind === "none") return renderIndicatorChipRow(label, on);
+        if (amount.kind === "own") {
+          // An own-unit amount doesn't depend on the log's unit; a new log
+          // starts from the previous one only while the type keeps its unit.
+          const recorded = log ? log.indicatorAmounts?.[label]
+            : (prevIndicatorSet.has(label) ? opts.cachedIndicatorAmounts?.[label] : null);
+          return renderIndicatorOwnRow(label, on, recorded?.unit === amount.unit ? recorded.amount : null, amount.unit);
+        }
         const volume = log ? (logIndicatorVolumes[label] ?? null)
           : (prevIndicatorSet.has(label) ? ((cachedIndicatorVolumes?.[label]) ?? null) : null);
         return renderIndicatorVolumeRow(label, on, volume, selectedUnit);
@@ -574,7 +608,11 @@ export function renderLogSheet(chore, log, date, members, currentUserId, cachedV
 
   // Recent-value chips (Phase 5.3): tappable last-3 distinct amounts. Tapping
   // one fills the volume input(s). Only shown for amount chores with history.
-  const recentVolumeSection = chore.hasVolumeML ? `<div class="sheet-recent-volume-row">${renderRecentAmounts(chore,opts.recentUnit && opts.recentUnit !== selectedUnit ? [] : opts.recentVolumes || [],volumeUnit)}</div>` : '';
+  // A type activity (Feed Baby) offers whole recent entries, types included.
+  const recentStale = opts.recentUnit && opts.recentUnit !== selectedUnit;
+  const recentVolumeSection = chore.hasVolumeML ? `<div class="sheet-recent-volume-row">${volumeTypeChore
+    ? renderRecentEntries(chore, recentStale ? [] : opts.recentEntries || [], volumeUnit)
+    : renderRecentAmounts(chore, recentStale ? [] : opts.recentVolumes || [], volumeUnit)}</div>` : '';
 
   const durationInput = chore.metricType === 'duration' ? `<div class="sheet-duration-row">
     <label for="log-duration" class="field-label">Duration (seconds)</label>

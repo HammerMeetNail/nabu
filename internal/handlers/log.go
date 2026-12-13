@@ -151,23 +151,24 @@ func (h *LogHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		ChoreID          int64          `json:"choreId"`
-		Title            *string        `json:"title,omitempty"`
-		Note             string         `json:"note"`
-		Indicators       []string       `json:"indicators"`
-		IndicatorVolumes map[string]int `json:"indicatorVolumes"`
-		Date             string         `json:"date"`        // optional ISO date "YYYY-MM-DD"; defaults to today
-		Hour             *int           `json:"hour"`        // optional calendar slot hour (0-23)
-		CompletedAt      string         `json:"completedAt"` // optional RFC3339 timestamp for backdating
-		MetricUnit       *string        `json:"metricUnit"`
-		VolumeML         *int           `json:"volumeML"`        // optional volume in mL
-		Rating           *int           `json:"rating"`          // optional rating 0-50 (tenths of a star)
-		DurationSeconds  *int           `json:"durationSeconds"` // optional elapsed seconds for duration-metric chores
-		Subject          *string        `json:"subject"`         // optional subject tag (Phase 5.5)
-		UserID           *int64         `json:"userId"`          // optional: log on behalf of another household member
-		FollowUpMinutes  int            `json:"followUpMinutes"`
-		FollowUpTime     string         `json:"followUpTime"`   // local ISO datetime for schedule placement
-		IdempotencyKey   string         `json:"idempotencyKey"` // optional client token to de-dup offline replays
+		ChoreID          int64                      `json:"choreId"`
+		Title            *string                    `json:"title,omitempty"`
+		Note             string                     `json:"note"`
+		Indicators       []string                   `json:"indicators"`
+		IndicatorVolumes map[string]int             `json:"indicatorVolumes"`
+		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"` // types with their own unit
+		Date             string                     `json:"date"`             // optional ISO date "YYYY-MM-DD"; defaults to today
+		Hour             *int                       `json:"hour"`             // optional calendar slot hour (0-23)
+		CompletedAt      string                     `json:"completedAt"`      // optional RFC3339 timestamp for backdating
+		MetricUnit       *string                    `json:"metricUnit"`
+		VolumeML         *int                       `json:"volumeML"`        // optional volume in mL
+		Rating           *int                       `json:"rating"`          // optional rating 0-50 (tenths of a star)
+		DurationSeconds  *int                       `json:"durationSeconds"` // optional elapsed seconds for duration-metric chores
+		Subject          *string                    `json:"subject"`         // optional subject tag (Phase 5.5)
+		UserID           *int64                     `json:"userId"`          // optional: log on behalf of another household member
+		FollowUpMinutes  int                        `json:"followUpMinutes"`
+		FollowUpTime     string                     `json:"followUpTime"`   // local ISO datetime for schedule placement
+		IdempotencyKey   string                     `json:"idempotencyKey"` // optional client token to de-dup offline replays
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -263,7 +264,7 @@ func (h *LogHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	entry, created, err := h.service.LogChoreIdempotent(r.Context(), log.CreateInput{
 		HouseholdID: *user.HouseholdID, ActorID: user.ID, UserID: logUserID, ChoreID: req.ChoreID,
-		Title: req.Title, Note: req.Note, Indicators: req.Indicators, IndicatorVolumes: req.IndicatorVolumes,
+		Title: req.Title, Note: req.Note, Indicators: req.Indicators, IndicatorVolumes: req.IndicatorVolumes, IndicatorAmounts: req.IndicatorAmounts,
 		MetricUnit: stringValue(req.MetricUnit), Date: logDate, SlotHour: req.Hour, CompletedAt: logCompletedAt, VolumeML: req.VolumeML,
 		Rating: req.Rating, DurationSeconds: req.DurationSeconds, Subject: req.Subject,
 		IdempotencyKey: idemKey, FollowUpMinutes: req.FollowUpMinutes, FollowUpTime: req.FollowUpTime,
@@ -361,19 +362,20 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Title            *string        `json:"title,omitempty"`
-		Note             string         `json:"note"`
-		Indicators       []string       `json:"indicators"`
-		IndicatorVolumes map[string]int `json:"indicatorVolumes"`
-		MetricUnit       *string        `json:"metricUnit"`
-		VolumeML         *int           `json:"volumeML"`
-		Rating           *int           `json:"rating"`          // optional rating 0-50 (tenths of a star)
-		DurationSeconds  *int           `json:"durationSeconds"` // optional elapsed seconds for duration-metric chores
-		Subject          *string        `json:"subject"`         // optional subject tag (Phase 5.5)
-		UserID           *int64         `json:"userId"`          // optional: change who the log is attributed to
-		CompletedAt      string         `json:"completedAt"`     // optional: new completion timestamp
-		Hour             *int           `json:"hour"`            // optional: new slot hour
-		Date             string         `json:"date"`            // optional: new log date
+		Title            *string                    `json:"title,omitempty"`
+		Note             string                     `json:"note"`
+		Indicators       []string                   `json:"indicators"`
+		IndicatorVolumes map[string]int             `json:"indicatorVolumes"`
+		IndicatorAmounts map[string]log.TypedAmount `json:"indicatorAmounts"`
+		MetricUnit       *string                    `json:"metricUnit"`
+		VolumeML         *int                       `json:"volumeML"`
+		Rating           *int                       `json:"rating"`          // optional rating 0-50 (tenths of a star)
+		DurationSeconds  *int                       `json:"durationSeconds"` // optional elapsed seconds for duration-metric chores
+		Subject          *string                    `json:"subject"`         // optional subject tag (Phase 5.5)
+		UserID           *int64                     `json:"userId"`          // optional: change who the log is attributed to
+		CompletedAt      string                     `json:"completedAt"`     // optional: new completion timestamp
+		Hour             *int                       `json:"hour"`            // optional: new slot hour
+		Date             string                     `json:"date"`            // optional: new log date
 	}
 	rawFields, err := readPatchJSON(r, &req)
 	if err != nil {
@@ -457,7 +459,7 @@ func (h *LogHandler) Update(w http.ResponseWriter, r *http.Request) {
 		logCompletedAt = &t
 	}
 
-	if err := h.service.UpdateLog(r.Context(), id, *user.HouseholdID, req.Title, req.Note, req.Indicators, req.IndicatorVolumes, req.VolumeML, userID, logCompletedAt, req.Hour, logDate, req.Rating, req.DurationSeconds, req.Subject, log.Patch{ActorID: user.ID, Fields: fields, MetricUnit: req.MetricUnit}); err != nil {
+	if err := h.service.UpdateLog(r.Context(), id, *user.HouseholdID, req.Title, req.Note, req.Indicators, req.IndicatorVolumes, req.VolumeML, userID, logCompletedAt, req.Hour, logDate, req.Rating, req.DurationSeconds, req.Subject, log.Patch{ActorID: user.ID, Fields: fields, MetricUnit: req.MetricUnit, IndicatorAmounts: req.IndicatorAmounts}); err != nil {
 		if errors.Is(err, log.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "log not found")
 			return
@@ -831,7 +833,7 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 
 	buffer := &exportBuffer{ctx: r.Context()}
 	cw := csv.NewWriter(buffer)
-	_ = cw.Write([]string{"date", "time", "chore", "member", "title", "note", "volume_ml", "indicators", "indicator_volumes", "rating", "duration_seconds", "subject", "metric_unit"})
+	_ = cw.Write([]string{"date", "time", "chore", "member", "title", "note", "volume_ml", "indicators", "indicator_volumes", "rating", "duration_seconds", "subject", "metric_unit", "indicator_amounts"})
 	for _, l := range logs {
 		if filterChoreID != 0 && l.ChoreID != filterChoreID {
 			continue
@@ -866,6 +868,15 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 			sort.Strings(parts)
 			indVol = strings.Join(parts, "; ")
 		}
+		indAmounts := ""
+		if len(l.IndicatorAmounts) > 0 {
+			parts := make([]string, 0, len(l.IndicatorAmounts))
+			for k, v := range l.IndicatorAmounts {
+				parts = append(parts, fmt.Sprintf("%s=%d %s", k, v.Amount, v.Unit))
+			}
+			sort.Strings(parts)
+			indAmounts = strings.Join(parts, "; ")
+		}
 		_ = cw.Write([]string{
 			csvSafe(ts.Format("2006-01-02")),
 			csvSafe(ts.Format("15:04")),
@@ -880,6 +891,7 @@ func (h *LogHandler) Export(w http.ResponseWriter, r *http.Request) {
 			csvSafe(durationSec),
 			csvSafe(subject),
 			csvSafe(l.MetricUnit),
+			csvSafe(indAmounts),
 		})
 	}
 	cw.Flush()

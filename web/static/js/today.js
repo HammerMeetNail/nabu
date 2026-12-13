@@ -53,11 +53,12 @@ export async function loadMoreHistory(before) {
   return data;
 }
 
-export async function logChore(choreId, note, date = "", indicators = [], slotHour = null, completedAt = null, volumeML = null, userId = null, indicatorVolumes = {}, followUpMinutes = 0, followUpTime = null, rating = null, title = null, durationSeconds = null, subject = null, { submission = {}, metricUnit } = {}) {
+export async function logChore(choreId, note, date = "", indicators = [], slotHour = null, completedAt = null, volumeML = null, userId = null, indicatorVolumes = {}, followUpMinutes = 0, followUpTime = null, rating = null, title = null, durationSeconds = null, subject = null, { submission = {}, metricUnit, indicatorAmounts = {} } = {}) {
   if (submission.promise) return submission.promise;
   const body = { choreId, note, indicators };
   if (metricUnit) body.metricUnit = metricUnit;
   if (Object.keys(indicatorVolumes).length > 0) body.indicatorVolumes = indicatorVolumes;
+  if (Object.keys(indicatorAmounts).length > 0) body.indicatorAmounts = indicatorAmounts;
   if (date) body.date = date;
   if (slotHour !== null) body.hour = slotHour;
   if (completedAt) body.completedAt = completedAt;
@@ -380,7 +381,8 @@ export function historyRow(state, l, memberMap) {
   const h12 = h % 12 || 12;
   const chore = (state.chores || []).find(c => c.id === l.choreId);
   const indicatorVolumes = l.indicatorVolumes || {};
-  const volKeys = new Set(Object.keys(indicatorVolumes));
+  const indicatorAmounts = l.indicatorAmounts || {};
+  const volKeys = new Set([...Object.keys(indicatorVolumes), ...Object.keys(indicatorAmounts)]);
   const indicatorIcons = (l.indicators || [])
     .filter(label => !volKeys.has(label))
     .map(label => escapeHTML(label.split(' ')[0]));
@@ -395,6 +397,7 @@ export function historyRow(state, l, memberMap) {
     note: l.note || '',
     volumeML: l.volumeML,
     indicatorVolumes,
+    indicatorAmounts,
     indicatorIcons,
     rating: l.rating,
     title: l.title || '',
@@ -412,7 +415,8 @@ export function renderHistoryRow(r) {
   const indicatorVolParts = Object.entries(r.indicatorVolumes || {}).map(([label, ml]) => {
     const icon = escapeHTML(label.split(' ')[0]);
     return `${icon} ${escapeHTML(formatAmount(ml, r.chore, r.volumeUnit))}`;
-  });
+  }).concat(Object.entries(r.indicatorAmounts || {}).map(([label, a]) =>
+    `${escapeHTML(label.split(' ')[0])} ${escapeHTML(`${a.amount} ${a.unit}`)}`));
   const indicatorVolStr = indicatorVolParts.length > 0 ? ` · ${indicatorVolParts.join(' ')}` : '';
   const legacyVolumeStr = !indicatorVolParts.length && r.volumeML != null ? ` · ${escapeHTML(formatAmount(r.volumeML, r.chore, r.volumeUnit))}` : '';
   const indicatorIconsStr = r.indicatorIcons.length ? ` · ${r.indicatorIcons.join(' ')}` : '';

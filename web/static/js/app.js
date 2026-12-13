@@ -17,6 +17,8 @@ import { routeForPath, statsSectionForPath, syncTabURL, tabForPath } from "./rou
 import { apiMe, apiFetch } from "./api.js";
 import { loadNotifData, closeNotifPanel } from "./notification-panel.js";
 import { cancelExport } from "./exports.js";
+import { collectTypeSettings, renderRecentEntries, renderTypeRow } from "./type-options.js";
+import "./type-options-actions.js";
 import { loadApiKeysData } from "./api-keys.js";
 import { replayQueue, queuedLogs, discardQueuedLog } from "./offline-queue.js";
 import { escapeHTML, localDateStr, shiftDateStr, formatVolume, renderAccessSuspendedCard } from "./utils.js";
@@ -41,7 +43,7 @@ import { loadPreferences, saveChoreOrder, saveHiddenHomeChores, saveStatsSection
 import { loadTimer, startTimer, stopTimer, clearFinishedTimer, elapsedSeconds, formatElapsed } from "./timer.js";
 import { loadLatestLogs, quickLogChore, renderHomeHeader, renderHomeView as renderHomeViewGrid, renderHomeActivity, renderHomeManageView, renderConfirmRemoveFromHomeSheet, refreshHomeCardTimes } from "./home.js";
 import { wideLayout, onWideLayoutChange, placeHomeTab, keyboardShortcut } from "./desktop.js";
-import { renderChoresView as renderChoresViewList, renderChoreSheet } from "./chores.js";
+import { readChoreDraft, renderChoresView as renderChoresViewList, renderChoreSheet } from "./chores.js";
 import { maybeSubscribePush, pushOfferState, setPushOfferState, shouldOfferPush, renderPushOffer, loadNotificationPreferences, loadChoreReminderPrefs, saveChoreReminderPref } from "./notifications.js";
 import { renderScheduleTab } from "./schedule-tab.js";
 import { renderProfileSheet, saveProfile } from "./profile.js";
@@ -486,7 +488,7 @@ function renderOpenLogSheet() {
   const latestLogForChore = state.latestLogs[choreId] ?? null;
   const cachedIndicatorVolumes = latestLogForChore?.indicatorVolumes ?? null;
   const cachedIndicators = state.activeSheetData?.indicatorSelection ?? (latestLogForChore?.indicators ?? null);
-  return renderLogSheet(chore, log, date || "", state.members || [], state.user?.id, null, { showWhen: true, slotHour: state.activeSheetData?.slotHour ?? new Date().getHours(), cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentUnit:state.recentAmountUnits?.[chore.id], cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
+  return renderLogSheet(chore, log, date || "", state.members || [], state.user?.id, null, { showWhen: true, slotHour: state.activeSheetData?.slotHour ?? new Date().getHours(), cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentEntries: state.recentEntries?.[chore.id] || [], recentUnit:state.recentAmountUnits?.[chore.id], cachedIndicatorAmounts: latestLogForChore?.indicatorAmounts ?? null, cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
 }
 
 function renderHistoryView() {
@@ -553,7 +555,7 @@ function renderHomeViewWrapper() {
       const latestLogForChore = state.latestLogs[choreId] ?? null;
       const cachedIndicatorVolumes = latestLogForChore?.indicatorVolumes ?? null;
       const cachedIndicators = state.activeSheetData?.indicatorSelection ?? (latestLogForChore?.indicators ?? null);
-      const sheetHTML = renderLogSheet(chore, null, todayISO(0), state.members || [], state.user?.id, null, { showWhen: true, cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentUnit:state.recentAmountUnits?.[chore.id], cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
+      const sheetHTML = renderLogSheet(chore, null, todayISO(0), state.members || [], state.user?.id, null, { showWhen: true, cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentEntries: state.recentEntries?.[chore.id] || [], recentUnit:state.recentAmountUnits?.[chore.id], cachedIndicatorAmounts: latestLogForChore?.indicatorAmounts ?? null, cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
       return `<div class="sheet-overlay-wrapper">
         ${header}
         ${mainView}
@@ -592,6 +594,7 @@ function renderHomeViewWrapper() {
       const _memberSelf = (state.members || []).find(m => m.userId === state.user?.id);
       const _isAdmin = _memberSelf?.role === "owner" || _memberSelf?.role === "admin";
       const sheetHTML = renderChoreSheet(isNew ? null : chore, {
+        draft: state.activeSheetData?.draft,
         scheduleReminderEnabled: scheduleReminderTypeEnabled(),
         reminderPref: getChoreReminderPref(choreId),
         defaultLeadMinutes: state.notificationPrefs?.defaultReminderLeadMinutes ?? 10,
@@ -683,7 +686,7 @@ function renderCalendarView() {
       const latestLogForChore = state.latestLogs[choreId] ?? null;
       const cachedIndicatorVolumes = latestLogForChore?.indicatorVolumes ?? null;
       const cachedIndicators = state.activeSheetData?.indicatorSelection ?? (latestLogForChore?.indicators ?? null);
-      const sheetHTML = renderLogSheet(chore, log, date || "", state.members || [], state.user?.id, null, { showWhen: true, slotHour: state.activeSheetData?.slotHour ?? new Date().getHours(), cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentUnit:state.recentAmountUnits?.[chore.id], cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
+      const sheetHTML = renderLogSheet(chore, log, date || "", state.members || [], state.user?.id, null, { showWhen: true, slotHour: state.activeSheetData?.slotHour ?? new Date().getHours(), cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentEntries: state.recentEntries?.[chore.id] || [], recentUnit:state.recentAmountUnits?.[chore.id], cachedIndicatorAmounts: latestLogForChore?.indicatorAmounts ?? null, cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
       return `<div class="sheet-overlay-wrapper">
         ${mainView}
         ${fab}
@@ -773,7 +776,7 @@ function renderScheduleView() {
       const latestLogForChore = state.latestLogs[choreId] ?? null;
       const cachedIndicatorVolumes = latestLogForChore?.indicatorVolumes ?? null;
       const cachedIndicators = state.activeSheetData?.indicatorSelection ?? (latestLogForChore?.indicators ?? null);
-      const sheetHTML = renderLogSheet(chore, log, date || "", state.members || [], state.user?.id, null, { showWhen: true, slotHour: state.activeSheetData?.slotHour ?? new Date().getHours(), scheduleId, slotTime, cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentUnit:state.recentAmountUnits?.[chore.id], cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
+      const sheetHTML = renderLogSheet(chore, log, date || "", state.members || [], state.user?.id, null, { showWhen: true, slotHour: state.activeSheetData?.slotHour ?? new Date().getHours(), scheduleId, slotTime, cachedIndicators, cachedIndicatorVolumes, volumeUnit: state.volumeUnit, recentVolumes: recentVolumesForChore(chore.id), recentEntries: state.recentEntries?.[chore.id] || [], recentUnit:state.recentAmountUnits?.[chore.id], cachedIndicatorAmounts: latestLogForChore?.indicatorAmounts ?? null, cachedMetricUnit:latestLogForChore?.metricUnit, cachedSubject: latestLogForChore?.subject || null, cachedAmount: latestLogForChore?.volumeML ?? null, metricUnit:state.activeSheetData?.metricUnit });
       return `<div class="sheet-overlay-wrapper">
         ${mainView}
         ${fab}
@@ -846,7 +849,11 @@ function ensureSheetRecentAmounts(root) {
   loadRecentAmounts(state,chore.id,unit).then(scope.guard(() => {
     if (!['log','home-log'].includes(state.activeSheet) || state.activeSheetData !== draft || root.querySelector('#log-metric-unit')?.value !== unit) return;
     const container = root.querySelector('.sheet-recent-volume-row');
-    if (container) container.innerHTML = renderRecentAmounts({...chore,metricUnit:unit},state.recentAmountUnits?.[chore.id] === unit ? recentVolumesForChore(chore.id) : [],unit.toLowerCase());
+    const current = state.recentAmountUnits?.[chore.id] === unit;
+    const unitChore = {...chore,metricUnit:unit};
+    if (container) container.innerHTML = (chore.indicatorLabels || []).length
+      ? renderRecentEntries(unitChore, current ? state.recentEntries?.[chore.id] || [] : [], unit.toLowerCase())
+      : renderRecentAmounts(unitChore, current ? recentVolumesForChore(chore.id) : [], unit.toLowerCase());
     syncLogSaveControls(root);
   }));
 }
@@ -1074,6 +1081,7 @@ function showToastWithRestore(message, log) {
       (log.volumeML ?? null), log.userId ?? state.user?.id,
       log.indicatorVolumes || {}, 0, null,
       (log.rating ?? null), log.title ?? null,
+      null, null, { indicatorAmounts: log.indicatorAmounts || {} },
     ).then(owned(async () => {
   const contextScope = captureScope(state);
       await withCurrentContext(Promise.all([reloadViewData(), loadLatestLogsData()]), contextScope);
@@ -1717,7 +1725,7 @@ export async function init() {
       actionEl.setAttribute("aria-pressed",
         String(actionEl.classList.contains("log-chip--on")));
       const row = actionEl.closest(".indicator-row");
-      const volumeSelect = row?.querySelector(".indicator-volume-select");
+      const volumeSelect = row?.querySelector(".indicator-volume-select, .indicator-own-amount");
       if (volumeSelect) {
         const on = actionEl.classList.contains("log-chip--on");
         setNumberInputEnabled(volumeSelect, on);
@@ -1993,6 +2001,15 @@ export async function init() {
             indicatorVolumes[indicator] = storedAmount(val, document.querySelector('#log-metric-unit')?.value);
           }
         });
+        // Types with their own unit keep their amounts apart, in that unit.
+        const indicatorAmounts = {};
+        document.querySelectorAll('.indicator-own-amount').forEach(input => {
+          const indicator = input.dataset.indicator;
+          const unit = input.closest('.indicator-own-field')?.dataset.unit;
+          if (indicator && unit && input.value !== "" && indicators.includes(indicator)) {
+            indicatorAmounts[indicator] = { amount: Number(input.value), unit };
+          }
+        });
         const volumeSelect = document.querySelector('#log-volume');
         const volumeVal = volumeSelect?.value;
         const volumeML = storedAmount(volumeVal, document.querySelector('#log-metric-unit')?.value);
@@ -2045,7 +2062,10 @@ export async function init() {
         if (metricUnit) patch.metricUnit = metricUnit;
         const original = logId ? findLogById(parseInt(logId,10)) : null;
         if ((chore?.indicatorLabels || []).length) patch.indicators = indicators;
-        if (chore?.hasVolumeML && (chore?.indicatorLabels || []).length) patch.indicatorVolumes = indicatorVolumes;
+        if (chore?.hasVolumeML && (chore?.indicatorLabels || []).length) {
+          patch.indicatorVolumes = indicatorVolumes;
+          patch.indicatorAmounts = indicatorAmounts;
+        }
         if (document.querySelector("#log-volume")) patch.volumeML = volumeML;
         if (durationInput) patch.durationSeconds = durationSeconds;
         if (ratingEl) patch.rating = rating;
@@ -2067,7 +2087,7 @@ export async function init() {
               const pad = n => String(n).padStart(2, "0");
               followUpTime = `${fu.getFullYear()}-${pad(fu.getMonth() + 1)}-${pad(fu.getDate())}T${pad(fu.getHours())}:${pad(fu.getMinutes())}`;
             }
-            return logChore(choreId, note, date, indicators, slotHour, completedAt, volumeML, userId, indicatorVolumes, followUpMinutes, followUpTime, rating, titleVal || null, durationSeconds, subject, { submission:draft.submission, metricUnit });
+            return logChore(choreId, note, date, indicators, slotHour, completedAt, volumeML, userId, indicatorVolumes, followUpMinutes, followUpTime, rating, titleVal || null, durationSeconds, subject, { submission:draft.submission, metricUnit, indicatorAmounts });
           })();
         syncLogSaveControls(app);
         doLog.then(owned(async (data) => {
@@ -2358,26 +2378,13 @@ export async function init() {
         // Read the selected color swatch.
         const selectedSwatch = document.querySelector(".color-swatch--selected");
         const color = selectedSwatch?.dataset?.color || "#2E86AB";
-        // Collect indicator labels (skip empty ones).
-        const indicatorLabels = [...document.querySelectorAll(".indicator-label-input")]
-          .map(el => el.value.trim())
-          .filter(v => v.length > 0);
-        // Collect default indicators by matching checked boxes to their index's label.
-        const indicatorDefaults = [];
-        document.querySelectorAll(".indicator-chip-row").forEach(row => {
-          const cb = row.querySelector("[data-action='toggle-indicator-default']");
-          const input = row.querySelector(".indicator-label-input");
-          if (cb && cb.checked && input) {
-            const val = input.value.trim();
-            if (val) indicatorDefaults.push(val);
-          }
-        });
-
         // Metric config (Phase 3): type + optional amount unit.
         const metricType = document.querySelector("#chore-metric-type")?.value || "none";
         const metricUnit = metricType === "amount"
           ? ((document.querySelector("#chore-metric-unit")?.value || "").trim() || "mL")
           : "";
+        // Types (skip empty ones), the ones preselected, and each one's settings.
+        const { indicatorLabels, indicatorDefaults, indicatorOptions } = collectTypeSettings(document, metricType);
         // Subjects (Phase 5.5): collect non-empty subject tags.
         const subjects = [...document.querySelectorAll(".subject-label-input")]
           .map(el => el.value.trim())
@@ -2390,7 +2397,7 @@ export async function init() {
         const visibility = visEl?.value;
         if (isNew) {
           const followUpEnabled = document.querySelector("[data-action='toggle-followup-enabled']")?.checked ?? true;
-          const body = { name, icon, color, category: "custom", indicatorLabels, indicatorDefaults, followUpEnabled, metricType, metricUnit, subjects };
+          const body = { name, icon, color, category: "custom", indicatorLabels, indicatorDefaults, indicatorOptions, followUpEnabled, metricType, metricUnit, subjects };
           if (isAdmin && visibility) body.visibility = visibility;
           apiFetch("/api/chores", {
             method: "POST",
@@ -2423,7 +2430,7 @@ export async function init() {
           }
           const followUpEnabledEl = document.querySelector("[data-action='toggle-followup-enabled']");
           const followUpEnabled = followUpEnabledEl?.checked;
-          const body = { name, icon, color, indicatorLabels, indicatorDefaults, followUpEnabled, metricType, metricUnit, subjects };
+          const body = { name, icon, color, indicatorLabels, indicatorDefaults, indicatorOptions, followUpEnabled, metricType, metricUnit, subjects };
           if (isAdmin && visibility) body.visibility = visibility;
           apiFetch(`/api/chores/${choreId}`, {
             method: "PATCH",
@@ -2751,20 +2758,9 @@ export async function init() {
         const list = document.querySelector("#indicator-labels-list");
         if (!list) break;
         const idx = list.children.length;
-        const row = document.createElement("div");
-        row.className = "indicator-chip-row";
-        row.dataset.index = idx;
-        row.innerHTML = `<input type="text" class="indicator-label-input input" data-index="${idx}"
-          value="" placeholder="e.g. 💩 poo" maxlength="30" />
-          <label class="indicator-default-toggle" title="Preselect when logging">
-            <input type="checkbox" data-action="toggle-indicator-default" data-index="${idx}" />
-            <span class="indicator-default-label">default</span>
-          </label>
-          <button type="button" class="indicator-remove-btn"
-            data-action="remove-indicator-label" data-index="${idx}"
-            aria-label="Remove label">×</button>`;
-        list.appendChild(row);
-        row.querySelector("input")?.focus();
+        const amountMetric = document.querySelector("#chore-metric-type")?.value === "amount";
+        list.insertAdjacentHTML("beforeend", renderTypeRow("", idx, { amountMetric }));
+        list.lastElementChild?.querySelector("input")?.focus();
         break;
       }
 
@@ -3129,6 +3125,25 @@ export async function init() {
 
   // ── History text search (debounced) ────────────────────────────────────────
   let historySearchTimer = null;
+  // The add/edit activity sheet keeps its unsaved edits in a draft, so a
+  // re-render (reminder settings arriving, a reminder toggled) doesn't undo
+  // them. It's read at once, for what was typed or ticked, and again once
+  // every listener has run, for what a handler changed in turn (unticking a
+  // hidden type's default).
+  const keepChoreDraft = (e) => {
+    const sheet = e.target.closest?.(".chore-edit-sheet");
+    if (!sheet || state.activeSheet !== "chore-edit") return;
+    const data = state.activeSheetData;
+    const keep = () => {
+      if (state.activeSheet === "chore-edit" && state.activeSheetData === data && sheet.isConnected) {
+        data.draft = readChoreDraft(sheet);
+      }
+    };
+    keep();
+    setTimeout(keep);
+  };
+  for (const kind of ["input", "change", "click"]) document.addEventListener(kind, keepChoreDraft);
+
   document.addEventListener("input", (e) => {
     const el = e.target.closest?.('[data-action="history-search"]');
     if (!el) return;
@@ -3231,6 +3246,7 @@ export async function init() {
       const sheet = actionEl.closest(".bottom-sheet");
       const unitRow = sheet?.querySelector(".chore-metric-unit-row");
       if (unitRow) unitRow.classList.toggle("hidden", actionEl.value !== "amount");
+      sheet?.querySelectorAll(".indicator-unit-choice").forEach(el => el.classList.toggle("hidden", actionEl.value !== "amount"));
     }
     if (actionEl?.dataset?.action === "toggle-stats-section") {
       const section = actionEl.dataset.section;

@@ -54,6 +54,12 @@ func (s *Service) CreateChore(ctx context.Context, householdID int64, userID int
 }
 
 func (s *Service) CreateChoreWithVisibility(ctx context.Context, householdID int64, userID int64, name, icon, color, category string, indicatorLabels, indicatorDefaults []string, followUpEnabled *bool, metricType, metricUnit string, subjects []string, visibility string) (Chore, error) {
+	return s.CreateChoreWithOptions(ctx, householdID, userID, name, icon, color, category, indicatorLabels, indicatorDefaults, followUpEnabled, metricType, metricUnit, subjects, visibility, nil)
+}
+
+// CreateChoreWithOptions is CreateChoreWithVisibility with per-type settings
+// (see IndicatorOption); nil means none.
+func (s *Service) CreateChoreWithOptions(ctx context.Context, householdID int64, userID int64, name, icon, color, category string, indicatorLabels, indicatorDefaults []string, followUpEnabled *bool, metricType, metricUnit string, subjects []string, visibility string, indicatorOptions map[string]IndicatorOption) (Chore, error) {
 	if name == "" {
 		return Chore{}, fmt.Errorf("name must not be empty")
 	}
@@ -108,6 +114,7 @@ func (s *Service) CreateChoreWithVisibility(ctx context.Context, householdID int
 		MetricUnit:        metricUnit,
 		Subjects:          subjects,
 		Visibility:        visibility,
+		IndicatorOptions:  indicatorOptions,
 	})
 	if err != nil {
 		return Chore{}, err
@@ -135,6 +142,13 @@ func (s *Service) UpdateChore(ctx context.Context, choreID int64, householdID in
 // UpdateChoreWithVisibility is the visibility-aware update path. visibility may be nil (unchanged).
 // userID is the actor for access checks; when 0, visibility checks are skipped for backward compat.
 func (s *Service) UpdateChoreWithVisibility(ctx context.Context, choreID int64, householdID int64, name, icon, color, category string, indicatorLabels, indicatorDefaults []string, followUpEnabled *bool, metricType, metricUnit *string, subjects *[]string, visibility *string, userID int64) (Chore, error) {
+	return s.UpdateChoreWithOptions(ctx, choreID, householdID, name, icon, color, category, indicatorLabels, indicatorDefaults, followUpEnabled, metricType, metricUnit, subjects, visibility, userID, nil)
+}
+
+// UpdateChoreWithOptions is UpdateChoreWithVisibility that also replaces the
+// per-type settings when indicatorOptions is non-nil. Left nil, the settings
+// stay, less any for a label the update removes.
+func (s *Service) UpdateChoreWithOptions(ctx context.Context, choreID int64, householdID int64, name, icon, color, category string, indicatorLabels, indicatorDefaults []string, followUpEnabled *bool, metricType, metricUnit *string, subjects *[]string, visibility *string, userID int64, indicatorOptions map[string]IndicatorOption) (Chore, error) {
 	existing, err := s.store.GetChore(ctx, choreID)
 	if err != nil {
 		return Chore{}, err
@@ -193,6 +207,9 @@ func (s *Service) UpdateChoreWithVisibility(ctx context.Context, choreID int64, 
 	if indicatorDefaults != nil {
 		existing.IndicatorDefaults = indicatorDefaults
 	}
+	if indicatorOptions != nil {
+		existing.IndicatorOptions = indicatorOptions
+	}
 	if followUpEnabled != nil {
 		existing.FollowUpEnabled = *followUpEnabled
 	}
@@ -216,6 +233,8 @@ func (s *Service) UpdateChoreWithVisibility(ctx context.Context, choreID int64, 
 		}
 		existing.Subjects = s2
 	}
+	existing.NormalizeMetric()
+	existing.NormalizeIndicatorOptions()
 	if err := s.store.UpdateChore(ctx, existing); err != nil {
 		return Chore{}, err
 	}
@@ -322,6 +341,7 @@ func (s *Service) RestoreDefaultChoreForUser(ctx context.Context, choreID int64,
 	existing.Category = pc.Category
 	existing.IndicatorLabels = pc.IndicatorLabels
 	existing.IndicatorDefaults = pc.IndicatorDefaults
+	existing.IndicatorOptions = nil
 	existing.HasVolumeML = pc.HasVolumeML
 	existing.HasRating = pc.HasRating
 	existing.MetricType = pc.MetricType

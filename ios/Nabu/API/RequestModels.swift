@@ -88,8 +88,11 @@ struct CreateChoreRequest: Codable {
     let metricUnit: String?   // unit label for amount metrics (mL/oz/g/min/custom)
     let subjects: [String]?
     let visibility: String?   // household | admins
+    /// Per-type settings (see IndicatorOption); nil sends none.
+    let indicatorOptions: [String: IndicatorOption]?
 
-    init(name: String, icon: String?, color: String?, category: String?, indicatorLabels: [String]?, indicatorDefaults: [String]?, followUpEnabled: Bool?, metricType: String? = nil, metricUnit: String? = nil, subjects: [String]? = nil, visibility: String? = nil) {
+    init(name: String, icon: String?, color: String?, category: String?, indicatorLabels: [String]?, indicatorDefaults: [String]?, followUpEnabled: Bool?, metricType: String? = nil, metricUnit: String? = nil, subjects: [String]? = nil, visibility: String? = nil, indicatorOptions: [String: IndicatorOption]? = nil) {
+        self.indicatorOptions = indicatorOptions
         self.name = name
         self.icon = icon
         self.color = color
@@ -108,6 +111,7 @@ struct CreateChoreRequest: Codable {
         case indicatorLabels, indicatorDefaults
         case followUpEnabled
         case metricType, metricUnit, subjects, visibility
+        case indicatorOptions
     }
 
     func encode(to encoder: Encoder) throws {
@@ -123,6 +127,7 @@ struct CreateChoreRequest: Codable {
         try container.encodeIfPresent(metricUnit, forKey: .metricUnit)
         try container.encodeIfPresent(subjects, forKey: .subjects)
         try container.encodeIfPresent(visibility, forKey: .visibility)
+        try container.encodeIfPresent(indicatorOptions, forKey: .indicatorOptions)
     }
 }
 
@@ -138,6 +143,8 @@ struct PatchChoreRequest: Codable {
     let metricUnit: String?
     let subjects: [String]?
     let visibility: String?
+    /// Replaces the per-type settings when set; nil leaves them.
+    var indicatorOptions: [String: IndicatorOption]? = nil
 }
 
 struct ReorderChoresRequest: Codable {
@@ -157,6 +164,8 @@ struct CreateLogRequest: Codable, Equatable {
     let volumeML: Int?
     let userId: Int?
     let indicatorVolumes: [String: Int]?
+    /// Amounts of types with their own unit ("4 bites" of solids).
+    let indicatorAmounts: [String: TypedAmount]?
     let followUpMinutes: Int?
     let followUpTime: String?
     let rating: Int?
@@ -166,8 +175,9 @@ struct CreateLogRequest: Codable, Equatable {
     /// Client-generated token (≤64 chars) so offline replays de-dup server-side.
     let idempotencyKey: String?
 
-    init(choreId: Int, note: String?, indicators: [String]?, date: String?, hour: Int?, completedAt: String?, volumeML: Int?, userId: Int?, indicatorVolumes: [String: Int]?, followUpMinutes: Int?, followUpTime: String?, rating: Int? = nil, title: String? = nil, durationSeconds: Int? = nil, subject: String? = nil, idempotencyKey: String? = nil, metricUnit: String? = nil) {
+    init(choreId: Int, note: String?, indicators: [String]?, date: String?, hour: Int?, completedAt: String?, volumeML: Int?, userId: Int?, indicatorVolumes: [String: Int]?, followUpMinutes: Int?, followUpTime: String?, rating: Int? = nil, title: String? = nil, durationSeconds: Int? = nil, subject: String? = nil, idempotencyKey: String? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil) {
         self.choreId = choreId
+        self.indicatorAmounts = indicatorAmounts
         self.metricUnit = metricUnit
         self.note = note
         self.indicators = indicators
@@ -190,7 +200,7 @@ struct CreateLogRequest: Codable, Equatable {
         case choreId, note, indicators, date, hour, completedAt
         case volumeML = "volumeML"
         case userId
-        case indicatorVolumes
+        case indicatorVolumes, indicatorAmounts
         case followUpMinutes
         case followUpTime
         case metricUnit, rating, title, durationSeconds, subject, idempotencyKey
@@ -207,6 +217,9 @@ struct UpdateLogRequest: Codable {
     let hour: Int?
     let date: String?
     let indicatorVolumes: [String: Int]?
+    /// Replaces the own-unit amounts when set; nil leaves them (the server
+    /// still drops the amount of a type the update takes off).
+    let indicatorAmounts: [String: TypedAmount]?
     let rating: Int??
     let title: String??
     let durationSeconds: Int??
@@ -214,8 +227,9 @@ struct UpdateLogRequest: Codable {
     /// sends an explicit JSON null (clears the subject), matching the PWA.
     let subject: String??
 
-    init(note: String?, indicators: [String]?, volumeML: Int??, userId: Int?, completedAt: String?, hour: Int?, date: String?, indicatorVolumes: [String: Int]?, rating: Int?? = nil, title: String?? = nil, durationSeconds: Int?? = nil, subject: String?? = nil, metricUnit: String? = nil) {
+    init(note: String?, indicators: [String]?, volumeML: Int??, userId: Int?, completedAt: String?, hour: Int?, date: String?, indicatorVolumes: [String: Int]?, rating: Int?? = nil, title: String?? = nil, durationSeconds: Int?? = nil, subject: String?? = nil, metricUnit: String? = nil, indicatorAmounts: [String: TypedAmount]? = nil) {
         self.metricUnit = metricUnit
+        self.indicatorAmounts = indicatorAmounts
         self.note = note
         self.indicators = indicators
         self.volumeML = volumeML
@@ -234,7 +248,7 @@ struct UpdateLogRequest: Codable {
         case note, indicators, date, hour, completedAt
         case volumeML = "volumeML"
         case userId
-        case indicatorVolumes
+        case indicatorVolumes, indicatorAmounts
         case metricUnit, rating, title, durationSeconds, subject
     }
 }

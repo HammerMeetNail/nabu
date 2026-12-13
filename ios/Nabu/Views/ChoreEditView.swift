@@ -23,8 +23,9 @@ struct ChoreEditView: View {
     @State private var name: String = ""
     @State private var icon: String = "📋"
     @State private var color: String = "#2E86AB"
-    @State private var indicatorLabels: [String] = []
-    @State private var indicatorDefaults: Set<String> = []
+    /// The activity's types: label, default, and whether new logs show it
+    /// and in what unit (see TypeRow).
+    @State private var typeRows: [TypeRow] = []
     @State private var followUpEnabled: Bool = true
     @State private var metricType: String = "none"
     @State private var metricUnit: String = "mL"
@@ -151,45 +152,21 @@ struct ChoreEditView: View {
                 }
 
                 Section {
-                    ForEach(indicatorLabels.indices, id: \.self) { idx in
-                        HStack {
-                            TextField("e.g. 💩 poo", text: Binding(
-                                get: { indicatorLabels[idx] },
-                                set: { indicatorLabels[idx] = $0 }
-                            ))
-                            .textFieldStyle(.roundedBorder)
-
-                            Button {
-                                if indicatorDefaults.contains(indicatorLabels[idx]) {
-                                    indicatorDefaults.remove(indicatorLabels[idx])
-                                } else {
-                                    indicatorDefaults.insert(indicatorLabels[idx])
-                                }
-                            } label: {
-                                Text("default")
-                                    .font(.caption)
-                                    .foregroundColor(indicatorDefaults.contains(indicatorLabels[idx]) ? .accentColor : .secondary)
-                            }
-
-                            Button {
-                                indicatorDefaults.remove(indicatorLabels[idx])
-                                indicatorLabels.remove(at: idx)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.secondary)
-                            }
-                        }
+                    ForEach(typeRows.indices, id: \.self) { idx in
+                        typeRowView(idx)
                     }
 
                     Button {
-                        indicatorLabels.append("")
+                        typeRows.append(TypeRow(label: "", isDefault: false, option: IndicatorOption()))
                     } label: {
                         Label("Add label", systemImage: "plus")
                     }
                 } header: {
                     Text("Indicator labels")
                 } footer: {
-                    Text("Optional tags logged with this chore")
+                    Text(metricType == "amount"
+                        ? "Optional tags logged with this chore. Hide one to stop offering it; its logs keep it. A type can have its own unit, or no amount."
+                        : "Optional tags logged with this chore. Hide one to stop offering it; its logs keep it.")
                 }
 
                 if !isNew {
@@ -260,8 +237,7 @@ struct ChoreEditView: View {
                 name = chore.name
                 icon = chore.icon
                 color = chore.color
-                indicatorLabels = chore.indicatorLabels
-                indicatorDefaults = Set(chore.indicatorDefaults)
+                typeRows = TypeRow.rows(for: chore)
                 followUpEnabled = chore.followUpEnabled
                 metricType = chore.metricType
                 metricUnit = chore.metricUnit.isEmpty ? "mL" : chore.metricUnit
@@ -332,6 +308,74 @@ struct ChoreEditView: View {
         }
     }
 
+    /// A type's row: its label, "default", show or hide, remove, and for an
+    /// amount activity the unit its amount is in (PWA `renderTypeRow`).
+    @ViewBuilder
+    private func typeRowView(_ idx: Int) -> some View {
+        let row = typeRows[idx]
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("e.g. 💩 poo", text: Binding(
+                    get: { typeRows[idx].label },
+                    set: { typeRows[idx].label = $0 }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .foregroundColor(row.option.hidden ? .secondary : .primary)
+
+                Button {
+                    typeRows[idx].isDefault.toggle()
+                } label: {
+                    Text("default")
+                        .font(.caption)
+                        .foregroundColor(row.isDefault && !row.option.hidden ? .accentColor : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .disabled(row.option.hidden)
+
+                Button {
+                    typeRows[idx].option.hidden.toggle()
+                    if typeRows[idx].option.hidden { typeRows[idx].isDefault = false }
+                } label: {
+                    Image(systemName: row.option.hidden ? "eye.slash" : "eye")
+                        .foregroundColor(row.option.hidden ? .secondary : .accentColor)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show when logging")
+                .accessibilityValue(row.option.hidden ? "Hidden" : "Shown")
+                .accessibilityIdentifier("type-shown-toggle")
+
+                Button {
+                    typeRows.remove(at: idx)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Remove type")
+            }
+            if metricType == "amount" {
+                Picker("Amount", selection: Binding(
+                    get: { typeRows[idx].option.noAmount ? "none" : typeRows[idx].option.unit },
+                    set: { value in
+                        typeRows[idx].option.noAmount = value == "none"
+                        typeRows[idx].option.unit = value == "none" ? "" : value
+                    }
+                )) {
+                    Text("Activity's unit").tag("")
+                    Text("No amount").tag("none")
+                    ForEach(unitChoices(row.option.unit), id: \.self) { unit in Text(unit).tag(unit) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("type-unit-picker")
+            }
+        }
+    }
+
+    /// The units a type can take, its current one first if it's not a preset.
+    private func unitChoices(_ current: String) -> [String] {
+        current.isEmpty || TYPE_UNITS.contains(current) ? TYPE_UNITS : [current] + TYPE_UNITS
+    }
+
     private var emojiGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 10)) {
             ForEach(QUICK_EMOJIS, id: \.self) { emoji in
@@ -389,8 +433,9 @@ struct ChoreEditView: View {
     private func performSave() async {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         guard !trimmedName.isEmpty else { return }
-        let cleanedLabels = indicatorLabels.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let cleanedDefaults = cleanedLabels.filter { indicatorDefaults.contains($0) }
+        let types = collectTypeSettings(typeRows, metricType: metricType)
+        let cleanedLabels = types.labels
+        let cleanedDefaults = types.defaults
         let trimmedUnit = metricUnit.trimmingCharacters(in: .whitespaces)
         let finalMetricUnit = metricType == "amount" ? (trimmedUnit.isEmpty ? "mL" : trimmedUnit) : ""
         let cleanedSubjects = subjects.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -404,7 +449,8 @@ struct ChoreEditView: View {
                     indicatorLabels: cleanedLabels, indicatorDefaults: cleanedDefaults,
                     followUpEnabled: followUpEnabled,
                     metricType: metricType, metricUnit: finalMetricUnit,
-                    subjects: cleanedSubjects, visibility: visToSend
+                    subjects: cleanedSubjects, visibility: visToSend,
+                    indicatorOptions: types.options
                 )
                 state.chores.append(response.chore)
                 PreferencesDataLoader(api: environment.apiClient, state: state)
@@ -415,7 +461,8 @@ struct ChoreEditView: View {
                     indicatorLabels: cleanedLabels, indicatorDefaults: cleanedDefaults,
                     followUpEnabled: followUpEnabled,
                     metricType: metricType, metricUnit: finalMetricUnit,
-                    subjects: cleanedSubjects, visibility: visToSend
+                    subjects: cleanedSubjects, visibility: visToSend,
+                    indicatorOptions: types.options
                 )
                 if let idx = state.chores.firstIndex(where: { $0.id == choreId }) {
                     state.chores[idx] = response.chore
