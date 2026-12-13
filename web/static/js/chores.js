@@ -1,4 +1,5 @@
 import { commonAmountUnits } from './metrics.js';
+import { readTypeRows, renderTypeRow, typeOption } from './type-options.js';
 import { escapeHTML, renderAccessSuspendedCard } from "./utils.js";
 import { sortChoresByOrder } from "./preferences.js";
 
@@ -101,18 +102,22 @@ export function renderChoresView(state) {
  */
 export function renderChoreSheet(chore, opts = {}) {
   const isNew = !chore;
+  // While the sheet is open it renders from its draft (readChoreDraft), so a
+  // re-render, such as when reminder settings arrive, keeps what was changed.
+  const draft = opts.draft || null;
   const title = isNew ? "Add Chore" : "Edit Chore";
-  const icon = chore?.icon || "📋";
-  const name = chore?.name || "";
-  const color = chore?.color || "#2E86AB";
+  const icon = draft?.icon ?? (chore?.icon || "📋");
+  const name = draft?.name ?? (chore?.name || "");
+  const color = draft?.color ?? (chore?.color || "#2E86AB");
   const indicatorLabels = chore?.indicatorLabels || [];
   const indicatorDefaults = chore?.indicatorDefaults || [];
   const isPredefined = chore?.isPredefined || false;
   const choreId = chore?.id ?? null;
-  const metricType = chore?.metricType || "none";
-  const metricUnit = chore?.metricUnit || "";
-  const subjects = chore?.subjects || [];
-  const visibility = chore?.visibility || "household";
+  const metricType = draft?.metricType ?? (chore?.metricType || "none");
+  const metricUnit = draft?.metricUnit ?? (chore?.metricUnit || "");
+  const subjects = draft?.subjects ?? (chore?.subjects || []);
+  const visibility = draft?.visibility ?? (chore?.visibility || "household");
+  const followUpEnabled = draft ? draft.followUpEnabled : (isNew || !!chore?.followUpEnabled);
 
   const { scheduleReminderEnabled = false, reminderPref = null, defaultLeadMinutes = 10, isAdmin = false } = opts;
   const leadTimes = [5, 10, 15, 30, 60];
@@ -204,20 +209,12 @@ export function renderChoreSheet(chore, opts = {}) {
     </div>`;
 
   const defaultsSet = new Set(indicatorDefaults);
-  const indicatorChips = indicatorLabels.map((label, i) =>
-    `<div class="indicator-chip-row" data-index="${i}">
-      <input type="text" class="indicator-label-input input" data-index="${i}"
-        value="${escapeHTML(label)}" placeholder="e.g. 💩 poo" maxlength="30" />
-      <label class="indicator-default-toggle" title="Preselect when logging">
-        <input type="checkbox" data-action="toggle-indicator-default" data-index="${i}"
-          ${defaultsSet.has(label) ? ' checked' : ''} />
-        <span class="indicator-default-label">default</span>
-      </label>
-      <button type="button" class="indicator-remove-btn"
-        data-action="remove-indicator-label" data-index="${i}"
-        aria-label="Remove label">×</button>
-    </div>`
-  ).join("");
+  const typeRows = draft?.typeRows ?? indicatorLabels.map(label => ({
+    label, isDefault: defaultsSet.has(label), option: typeOption(chore, label),
+  }));
+  const indicatorChips = typeRows.map((row, i) => renderTypeRow(row.label, i, {
+    isDefault: row.isDefault, option: row.option, amountMetric: metricType === "amount",
+  })).join("");
 
   const visibilitySection = isAdmin ? `
     <div class="chore-edit-field">
@@ -274,7 +271,7 @@ export function renderChoreSheet(chore, opts = {}) {
     <div class="chore-edit-field">
       <label class="chore-edit-label">
         Indicator labels
-        <span class="chore-edit-hint">Optional tags logged with this chore</span>
+        <span class="chore-edit-hint">Optional tags logged with this chore. Turn off "show" to stop offering one; logs that used it keep it.</span>
       </label>
       <div id="indicator-labels-list">${indicatorChips}</div>
       <button type="button" class="btn-add-indicator" data-action="add-indicator-label">+ Add label</button>
@@ -291,7 +288,7 @@ export function renderChoreSheet(chore, opts = {}) {
       </label>
       <label class="indicator-default-toggle chore-followup-toggle">
         <input type="checkbox" data-action="toggle-followup-enabled"
-          ${isNew || chore?.followUpEnabled ? ' checked' : ''} />
+          ${followUpEnabled ? ' checked' : ''} />
         <span class="indicator-default-label">Enable follow-up scheduling</span>
       </label>
     </div>
@@ -310,4 +307,22 @@ export function renderChoreSheet(chore, opts = {}) {
       </div>
     </div>
   </div>`;
+}
+
+// What the open add/edit sheet holds, unsaved edits included: renderChoreSheet
+// renders from it (opts.draft) so a re-render doesn't undo them. Rows added
+// and left empty stay; saving skips them.
+export function readChoreDraft(sheet) {
+  const visibility = sheet.querySelector('input[name="chore-visibility"]:checked')?.value;
+  return {
+    name: sheet.querySelector("#chore-edit-name")?.value ?? "",
+    icon: sheet.querySelector("#chore-icon-input")?.value ?? "",
+    color: sheet.querySelector(".color-swatch--selected")?.dataset.color ?? undefined,
+    metricType: sheet.querySelector("#chore-metric-type")?.value || "none",
+    metricUnit: sheet.querySelector("#chore-metric-unit")?.value ?? "",
+    subjects: [...sheet.querySelectorAll(".subject-label-input")].map(el => el.value),
+    followUpEnabled: sheet.querySelector("[data-action='toggle-followup-enabled']")?.checked ?? true,
+    ...(visibility ? { visibility } : {}),
+    typeRows: readTypeRows(sheet),
+  };
 }

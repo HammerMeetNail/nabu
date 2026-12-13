@@ -53,9 +53,10 @@ test('unit-specific recent amounts and indicator custom values stay attached to 
   await postLog(page,chore,{metricUnit:'g',indicators:['Dose'],indicatorVolumes:{Dose:321}});
   await page.reload();
   await page.locator(`[data-home-chore-id="${chore.id}"]`).click();
-  await expect(page.locator('.volume-recent-chip')).toHaveText('20 mg');
+  // An activity with types offers whole recent entries, in the sheet's unit.
+  await expect(page.locator('.volume-recent-chip')).toHaveText('Dose 20 mg');
   await page.locator('#log-metric-unit').selectOption('g');
-  await expect(page.locator('.volume-recent-chip')).toHaveText('321 g');
+  await expect(page.locator('.volume-recent-chip')).toHaveText('Dose 321 g');
   await page.locator('.volume-recent-chip').click();
   await expect(page.locator('.indicator-volume-select')).toHaveValue('321');
   await page.locator('.indicator-volume-select').fill('222');

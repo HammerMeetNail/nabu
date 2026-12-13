@@ -50,6 +50,7 @@ func (s *MemoryStore) CreateChore(_ context.Context, chore Chore) (Chore, error)
 	chore.CreatedAt = time.Now().UTC()
 	chore.NormalizeVisibility()
 	chore.NormalizeMetric()
+	chore.NormalizeIndicatorOptions()
 	s.chores[chore.ID] = chore
 	return chore, nil
 }
@@ -102,6 +103,7 @@ func (s *MemoryStore) UpdateChore(_ context.Context, chore Chore) error {
 	chore.CreatedBy = existing.CreatedBy
 	chore.NormalizeVisibility()
 	chore.NormalizeMetric()
+	chore.NormalizeIndicatorOptions()
 	s.chores[chore.ID] = chore
 	return nil
 }

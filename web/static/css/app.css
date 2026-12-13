@@ -3254,6 +3254,29 @@ details[open] .chore-stat-chevron {
 .indicator-amount-fields--stacked .indicator-amount-headings { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .indicator-amount-fields--stacked .indicator-amount-headings .field-label + .field-label { display: none; }
 
+/* A type with its own unit ("4 bites" of solids) shows the unit after its
+   amount, since the sheet's Unit applies only to the other types. */
+.indicator-own-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.indicator-own-unit {
+  font-size: 14px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.indicator-own-field .number-input[hidden] + .indicator-own-unit { display: none; }
+
+/* A recent entry names its types and amounts, so it may need two lines. */
+.recent-entry-chip {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 /* ─── Log sheet: member row ──────────────────────────────────────────────────── */
 
 .sheet-member-row {
@@ -4338,10 +4361,28 @@ body.sheet-open .timer-chip { visibility: hidden; }
 /* Indicator labels */
 .indicator-chip-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
 }
+
+/* A type's amount setting goes on its own line under the type. */
+.indicator-unit-choice {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.indicator-unit-choice .select-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  font-size: 16px;
+}
+.indicator-type-row--hidden .indicator-label-input { color: var(--text-secondary); }
 
 .indicator-label-input {
   flex: 1;

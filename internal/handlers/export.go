@@ -73,6 +73,7 @@ var householdExportColumns = []string{
 	"chore_created_at",
 	"chore_indicator_labels",
 	"chore_indicator_defaults",
+	"chore_indicator_options",
 	"chore_has_volume_ml",
 	"chore_follow_up_enabled",
 	"chore_last_follow_up_minutes",
@@ -91,6 +92,7 @@ var householdExportColumns = []string{
 	"log_note",
 	"log_indicators",
 	"log_indicator_volumes",
+	"log_indicator_amounts",
 	"log_volume_ml", "log_metric_unit",
 	"log_rating",
 	"log_duration_seconds",
@@ -286,6 +288,9 @@ func (h *ExportHandler) Data(w http.ResponseWriter, r *http.Request) {
 		row["chore_created_at"] = formatTime(c.CreatedAt)
 		row["chore_indicator_labels"] = jsonString(c.IndicatorLabels)
 		row["chore_indicator_defaults"] = jsonString(c.IndicatorDefaults)
+		if len(c.IndicatorOptions) > 0 {
+			row["chore_indicator_options"] = jsonString(c.IndicatorOptions)
+		}
 		row["chore_has_volume_ml"] = strconv.FormatBool(c.HasVolumeML)
 		row["chore_follow_up_enabled"] = strconv.FormatBool(c.FollowUpEnabled)
 		row["chore_last_follow_up_minutes"] = strconv.Itoa(c.LastFollowUpMinutes)
@@ -311,6 +316,9 @@ func (h *ExportHandler) Data(w http.ResponseWriter, r *http.Request) {
 		row["log_note"] = l.Note
 		row["log_indicators"] = jsonString(l.Indicators)
 		row["log_indicator_volumes"] = jsonString(l.IndicatorVolumes)
+		if len(l.IndicatorAmounts) > 0 {
+			row["log_indicator_amounts"] = jsonString(l.IndicatorAmounts)
+		}
 		row["log_volume_ml"] = formatIntPtr(l.VolumeML)
 		row["log_metric_unit"] = l.MetricUnit
 		if l.Rating != nil {

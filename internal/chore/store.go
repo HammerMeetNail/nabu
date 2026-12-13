@@ -3,27 +3,31 @@ package chore
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
 type Chore struct {
-	ID                  int64     `json:"id"`
-	HouseholdID         int64     `json:"householdId"`
-	Name                string    `json:"name"`
-	Icon                string    `json:"icon"`
-	Color               string    `json:"color"`
-	SortOrder           int       `json:"sortOrder"`
-	Category            string    `json:"category"`
-	IsPredefined        bool      `json:"isPredefined"`
-	PredefinedKey       string    `json:"predefinedKey"`
-	CreatedBy           *int64    `json:"createdBy"`
-	CreatedAt           time.Time `json:"createdAt"`
-	IndicatorLabels     []string  `json:"indicatorLabels"`
-	IndicatorDefaults   []string  `json:"indicatorDefaults"`
-	HasVolumeML         bool      `json:"hasVolumeML"`
-	FollowUpEnabled     bool      `json:"followUpEnabled"`
-	LastFollowUpMinutes int       `json:"lastFollowUpMinutes"`
-	HasRating           bool      `json:"hasRating"`
+	ID                int64     `json:"id"`
+	HouseholdID       int64     `json:"householdId"`
+	Name              string    `json:"name"`
+	Icon              string    `json:"icon"`
+	Color             string    `json:"color"`
+	SortOrder         int       `json:"sortOrder"`
+	Category          string    `json:"category"`
+	IsPredefined      bool      `json:"isPredefined"`
+	PredefinedKey     string    `json:"predefinedKey"`
+	CreatedBy         *int64    `json:"createdBy"`
+	CreatedAt         time.Time `json:"createdAt"`
+	IndicatorLabels   []string  `json:"indicatorLabels"`
+	IndicatorDefaults []string  `json:"indicatorDefaults"`
+	// IndicatorOptions holds per-type settings keyed by indicator label; a
+	// label without settings is absent. See IndicatorOption.
+	IndicatorOptions    map[string]IndicatorOption `json:"indicatorOptions"`
+	HasVolumeML         bool                       `json:"hasVolumeML"`
+	FollowUpEnabled     bool                       `json:"followUpEnabled"`
+	LastFollowUpMinutes int                        `json:"lastFollowUpMinutes"`
+	HasRating           bool                       `json:"hasRating"`
 	// MetricType is the explicit per-chore metric configuration (Phase 3):
 	// "none" | "amount" | "rating" | "duration". It generalizes the older
 	// HasVolumeML/HasRating booleans, which are kept in sync (see SyncMetricFlags)
@@ -72,7 +76,65 @@ func (c Chore) MarshalJSON() ([]byte, error) {
 	out.IndicatorLabels = nilToEmpty(out.IndicatorLabels)
 	out.IndicatorDefaults = nilToEmpty(out.IndicatorDefaults)
 	out.Subjects = nilToEmpty(out.Subjects)
+	if out.IndicatorOptions == nil {
+		out.IndicatorOptions = map[string]IndicatorOption{}
+	}
 	return json.Marshal(out)
+}
+
+// IndicatorOption is one type's settings. Hidden leaves the type off new logs;
+// logs that used it keep it, and editing one still shows it. Unit gives an
+// amount activity's type its own unit ("bites" for solids), whose amounts a
+// log records in IndicatorAmounts rather than with the log's unit; empty
+// means the log's unit. NoAmount means the type is logged without an amount.
+type IndicatorOption struct {
+	Hidden   bool   `json:"hidden,omitempty"`
+	Unit     string `json:"unit,omitempty"`
+	NoAmount bool   `json:"noAmount,omitempty"`
+}
+
+// IsHidden reports whether the activity leaves label off new logs.
+func (c Chore) IsHidden(label string) bool { return c.IndicatorOptions[label].Hidden }
+
+// NormalizeIndicatorOptions keeps the settings consistent with the rest of
+// the activity: settings only for its own labels, units and "no amount" only
+// for an amount activity, a liquid unit (mL, oz) meaning the log's own unit,
+// and no hidden type among the defaults. Call after NormalizeMetric.
+func (c *Chore) NormalizeIndicatorOptions() {
+	labels := map[string]bool{}
+	for _, label := range c.IndicatorLabels {
+		labels[label] = true
+	}
+	out := map[string]IndicatorOption{}
+	for label, opt := range c.IndicatorOptions {
+		if !labels[label] {
+			continue
+		}
+		opt.Unit = strings.TrimSpace(opt.Unit)
+		if !c.HasVolumeML {
+			opt.Unit, opt.NoAmount = "", false
+		}
+		switch strings.ToLower(opt.Unit) {
+		case "ml", "oz":
+			opt.Unit = ""
+		}
+		if opt.NoAmount {
+			opt.Unit = ""
+		}
+		if opt != (IndicatorOption{}) {
+			out[label] = opt
+		}
+	}
+	c.IndicatorOptions = out
+	if len(c.IndicatorDefaults) > 0 {
+		defaults := make([]string, 0, len(c.IndicatorDefaults))
+		for _, label := range c.IndicatorDefaults {
+			if !out[label].Hidden {
+				defaults = append(defaults, label)
+			}
+		}
+		c.IndicatorDefaults = defaults
+	}
 }
 
 // Metric type constants for Chore.MetricType.

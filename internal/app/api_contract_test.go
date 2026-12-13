@@ -331,6 +331,16 @@ func TestAPIContract(t *testing.T) {
 	c.call("logs-history", owner, http.MethodGet, "/api/logs/history", "", http.StatusOK)
 	c.call("logs-history-search", owner, http.MethodGet, "/api/logs/history?q=Burped", "", http.StatusOK)
 
+	// A baby who has started solids: breast milk is hidden, solids are counted
+	// in bites, and a feed's recent entries carry both kinds of amount.
+	c.call("chore-update-options", owner, http.MethodPatch, fmt.Sprintf("/api/chores/%d", feed),
+		`{"indicatorLabels":["🍼 formula","🤱 breast","🥣 solids"],"indicatorDefaults":["🍼 formula"],"indicatorOptions":{"🤱 breast":{"hidden":true},"🥣 solids":{"unit":"bites"}}}`,
+		http.StatusOK)
+	c.call("log-create-own-unit", owner, http.MethodPost, "/api/logs",
+		fmt.Sprintf(`{"choreId":%d,"note":"","indicators":["🍼 formula","🥣 solids"],"indicatorVolumes":{"🍼 formula":90},"indicatorAmounts":{"🥣 solids":{"amount":4,"unit":"bites"}},"date":%q,"hour":10,"completedAt":%q,"metricUnit":"mL","idempotencyKey":"00000000-0000-4000-8000-000000000003"}`, feed, date, strings.Replace(at, "T09:30", "T10:30", 1)),
+		http.StatusCreated)
+	c.call("logs-recent-entries", owner, http.MethodGet, fmt.Sprintf("/api/logs/recent-amounts?choreId=%d&unit=mL", feed), "", http.StatusOK)
+
 	// The schedule starts next week, so no reminder comes due during the test.
 	scheduled := c.call("schedule-create", owner, http.MethodPost, "/api/schedules",
 		fmt.Sprintf(`{"choreId":%d,"frequencyType":"daily","timePeriod":"morning","specificTime":"08:00","daysOfWeek":[],"startDate":%q,"isActive":true}`, feed, nextWeek),

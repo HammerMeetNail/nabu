@@ -33,6 +33,7 @@
       "indicatorLabels": [
         "Misted"
       ],
+      "indicatorOptions": {},
       "isPredefined": false,
       "lastFollowUpMinutes": 0,
       "metricType": "none",

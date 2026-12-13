@@ -1019,7 +1019,7 @@ describe("Duration timer (Phase 5.2)", () => {
 });
 
 describe("Log sheet: recent-value chips (Phase 5.3)", () => {
-  const chore = { id: 1, icon: "🍼", name: "Feed", color: "#000", hasVolumeML: true, indicatorLabels: ["🍼 formula"] };
+  const chore = { id: 1, icon: "💊", name: "Dose", color: "#000", hasVolumeML: true, indicatorLabels: [] };
 
   it("renders recent-value chips when provided", async () => {
     const { renderLogSheet } = await import("../schedule.js");
@@ -3152,5 +3152,150 @@ describe("Household display", () => {
     assert.equal(tryLeave(leaving, true, now + 1000).left, false);
     assert.match(tryLeave(leaving, true, now + 1000).error, /Wait 29 seconds/);
     assert.deepEqual(tryLeave(leaving, true, now + PIN_PAUSE_MS), { left: true, error: null });
+  });
+});
+
+describe("Activity types: hide, own unit, no amount", () => {
+  const feed = {
+    id: 1, icon: "🍼", name: "Feed Baby", color: "#000", hasVolumeML: true, metricType: "amount", metricUnit: "mL",
+    indicatorLabels: ["🍼 formula", "🤱 breast", "🥣 solids", "🍪 snack"],
+    indicatorDefaults: ["🍼 formula"],
+    indicatorOptions: { "🤱 breast": { hidden: true }, "🥣 solids": { unit: "bites" }, "🍪 snack": { noAmount: true } },
+  };
+  const sheetDoc = html => new JSDOM(`<!doctype html><body>${html}</body>`).window.document;
+  // jsdom's selectors don't match emoji in attribute values; compare instead.
+  const field = (doc, cls, label) => [...doc.querySelectorAll(cls)].find(el => el.dataset.indicator === label) || null;
+  const chipLabels = doc => [...doc.querySelectorAll("[data-action='toggle-indicator']")].map(el => el.dataset.label);
+
+  it("a new log leaves a hidden type off, even when the last log used it", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const doc = sheetDoc(renderLogSheet(feed, null, "2026-12-01", [], 1, null, { volumeUnit: "ml", cachedIndicators: ["🤱 breast"] }));
+    assert.deepEqual(chipLabels(doc), ["🍼 formula", "🥣 solids", "🍪 snack"]);
+    assert.equal(doc.querySelectorAll(".log-chip--on").length, 0);
+  });
+
+  it("editing a log keeps its hidden and removed types", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const log = { id: 5, choreId: 1, indicators: ["🤱 breast", "🍌 banana"], indicatorVolumes: { "🤱 breast": 60 }, completedAt: "2026-12-01T08:00:00Z" };
+    const doc = sheetDoc(renderLogSheet(feed, log, "2026-12-01", [], 1, null, { volumeUnit: "ml" }));
+    assert.deepEqual(chipLabels(doc), ["🍼 formula", "🤱 breast", "🥣 solids", "🍪 snack", "🍌 banana"]);
+    assert.equal(field(doc, ".indicator-volume-select", "🤱 breast").value, "60");
+    assert.deepEqual([...doc.querySelectorAll(".log-chip--on")].map(el => el.dataset.label), ["🤱 breast", "🍌 banana"]);
+  });
+
+  it("a type with its own unit takes its amount in that unit, and one with no amount takes none", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const doc = sheetDoc(renderLogSheet(feed, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", cachedIndicators: ["🍼 formula", "🥣 solids"],
+      cachedIndicatorVolumes: { "🍼 formula": 120 }, cachedIndicatorAmounts: { "🥣 solids": { amount: 4, unit: "bites" } },
+    }));
+    const solids = field(doc, ".indicator-own-amount", "🥣 solids");
+    assert.equal(solids.value, "4");
+    assert.equal(solids.closest(".indicator-own-field").dataset.unit, "bites");
+    assert.equal(doc.querySelector(".indicator-own-unit").textContent, "bites");
+    assert.equal(field(doc, ".indicator-volume-select", "🍼 formula").value, "120");
+    assert.equal(field(doc, ".indicator-volume-select", "🥣 solids"), null);
+    const snackRow = [...doc.querySelectorAll("[data-action='toggle-indicator']")].find(el => el.dataset.label === "🍪 snack").closest(".indicator-row");
+    assert.equal(snackRow.querySelector("input"), null);
+  });
+
+  it("a new log prefills an own amount only in the type's current unit", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const doc = sheetDoc(renderLogSheet(feed, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", cachedIndicators: ["🥣 solids"], cachedIndicatorAmounts: { "🥣 solids": { amount: 30, unit: "g" } },
+    }));
+    assert.equal(field(doc, ".indicator-own-amount", "🥣 solids").value, "");
+  });
+
+  it("editing a log shows an amount in the unit it was recorded in", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const log = { id: 6, choreId: 1, indicators: ["🥣 solids"], indicatorAmounts: { "🥣 solids": { amount: 30, unit: "g" } }, completedAt: "2026-12-01T08:00:00Z" };
+    const doc = sheetDoc(renderLogSheet(feed, log, "2026-12-01", [], 1, null, { volumeUnit: "ml" }));
+    const solids = field(doc, ".indicator-own-amount", "🥣 solids");
+    assert.equal(solids.value, "30");
+    assert.equal(solids.closest(".indicator-own-field").dataset.unit, "g");
+  });
+
+  it("offers recent entries, not bare amounts, and escapes them", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const hostile = { ...feed, indicatorLabels: ["<img src=x onerror=alert(1)>"], indicatorOptions: {} };
+    const html = renderLogSheet(hostile, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", recentVolumes: [60],
+      recentEntries: [{ indicators: ["<img src=x onerror=alert(1)>"], indicatorAmounts: { "<img src=x onerror=alert(1)>": { amount: 2, unit: "<b>u</b>" } } }],
+    });
+    assert.ok(!html.includes("set-recent-volume"));
+    assert.ok(html.includes('data-action="apply-recent-entry"'));
+    assert.ok(!html.includes("<img src=x"));
+    assert.ok(!html.includes("<b>u</b>"));
+    const doc = sheetDoc(renderLogSheet(feed, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml",
+      recentEntries: [
+        { indicators: ["🍼 formula", "🥣 solids"], indicatorVolumes: { "🍼 formula": 200 }, indicatorAmounts: { "🥣 solids": { amount: 4, unit: "bites" } } },
+        { indicators: ["🍪 snack"] },
+      ],
+    }));
+    assert.deepEqual([...doc.querySelectorAll(".recent-entry-chip")].map(el => el.textContent),
+      ["🍼 formula 200 mL + 🥣 solids 4 bites", "🍪 snack"]);
+  });
+
+  it("Manage shows each type's settings and reads them back", async () => {
+    const { renderChoreSheet } = await import("../chores.js");
+    const { collectTypeSettings } = await import("../type-options.js");
+    const doc = sheetDoc(renderChoreSheet({ ...feed, indicatorDefaults: ["🍼 formula", "🤱 breast"] }));
+    const rows = [...doc.querySelectorAll("#indicator-labels-list .indicator-chip-row")];
+    assert.equal(rows.length, 4);
+    const breast = rows[1];
+    assert.equal(breast.querySelector(".indicator-shown-toggle").checked, false);
+    assert.equal(breast.querySelector("[data-action='toggle-indicator-default']").checked, false);
+    assert.equal(rows[2].querySelector(".indicator-unit-select").value, "bites");
+    assert.equal(rows[3].querySelector(".indicator-unit-select").value, "none");
+    assert.equal(rows[0].querySelector(".indicator-unit-choice").classList.contains("hidden"), false);
+    rows[0].querySelector(".indicator-unit-select").value = "g";
+    assert.deepEqual(collectTypeSettings(doc, "amount"), {
+      indicatorLabels: ["🍼 formula", "🤱 breast", "🥣 solids", "🍪 snack"],
+      indicatorDefaults: ["🍼 formula"],
+      indicatorOptions: { "🍼 formula": { unit: "g" }, "🤱 breast": { hidden: true }, "🥣 solids": { unit: "bites" }, "🍪 snack": { noAmount: true } },
+    });
+    // Without an amount, only hiding stays.
+    assert.deepEqual(collectTypeSettings(doc, "none").indicatorOptions, { "🤱 breast": { hidden: true } });
+  });
+
+  it("Manage keeps unsaved edits through a re-render", async () => {
+    const { renderChoreSheet, readChoreDraft } = await import("../chores.js");
+    const { renderTypeRow } = await import("../type-options.js");
+    const doc = sheetDoc(renderChoreSheet(feed));
+    doc.querySelector("#chore-edit-name").value = "Feed Ada";
+    const rows = doc.querySelectorAll("#indicator-labels-list .indicator-chip-row");
+    rows[0].querySelector(".indicator-shown-toggle").checked = false;
+    doc.querySelector("#indicator-labels-list").insertAdjacentHTML("beforeend", renderTypeRow("", 4, { amountMetric: true }));
+    const draft = readChoreDraft(doc.querySelector(".chore-edit-sheet"));
+    const again = sheetDoc(renderChoreSheet(feed, { draft }));
+    assert.equal(again.querySelector("#chore-edit-name").getAttribute("value"), "Feed Ada");
+    const rowsAgain = again.querySelectorAll("#indicator-labels-list .indicator-chip-row");
+    assert.equal(rowsAgain.length, 5, "the empty row just added stays");
+    assert.equal(rowsAgain[0].querySelector(".indicator-shown-toggle").hasAttribute("checked"), false);
+    assert.equal(rowsAgain[2].querySelector(".indicator-unit-select").value, "bites");
+  });
+
+  it("Manage escapes a type's own unit", async () => {
+    const { renderTypeRow } = await import("../type-options.js");
+    const html = renderTypeRow("a", 0, { option: { unit: "<script>" }, amountMetric: true });
+    assert.ok(!html.includes("<script>"));
+    assert.ok(html.includes("&lt;script&gt;"));
+  });
+
+  it("an Activity row shows own-unit amounts, escaped", async () => {
+    const { historyRow, renderHistoryRow } = await import("../today.js");
+    const state = { chores: [feed], volumeUnit: "ml" };
+    const row = historyRow(state, {
+      id: 9, choreId: 1, userId: 1, completedAt: "2026-12-01T08:00:00Z",
+      indicators: ["🍼 formula", "🥣 solids", "🍪 snack"],
+      indicatorVolumes: { "🍼 formula": 200 }, indicatorAmounts: { "🥣 solids": { amount: 4, unit: "<i>b</i>" } },
+    }, {});
+    const html = renderHistoryRow(row);
+    assert.ok(html.includes("🍼 200 mL"));
+    assert.ok(html.includes("🥣 4 &lt;i&gt;b&lt;/i&gt;"));
+    assert.ok(html.includes("· 🍪"));
+    assert.ok(!html.includes("· 🥣 ·") && !html.includes("<i>b</i>"));
   });
 });

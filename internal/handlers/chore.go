@@ -96,6 +96,35 @@ func validateMetric(metricType, metricUnit string) (int, string) {
 	return 0, ""
 }
 
+// validateIndicatorOptions checks per-type settings: one per label at most,
+// keyed by labels the activity has (indicatorLabels, or its current ones when
+// the request leaves them unchanged), and a unit of at most 12 characters
+// without control characters. A type has its own unit or no amount, not both.
+func validateIndicatorOptions(options map[string]chore.IndicatorOption, indicatorLabels []string) (int, string) {
+	if len(options) > 8 {
+		return http.StatusBadRequest, "too many indicator options"
+	}
+	labels := map[string]bool{}
+	for _, label := range indicatorLabels {
+		labels[label] = true
+	}
+	for label, opt := range options {
+		if !labels[label] {
+			return http.StatusBadRequest, "indicator options must be for the activity's indicator labels"
+		}
+		if utf8.RuneCountInString(opt.Unit) > 12 {
+			return http.StatusBadRequest, "indicator units must be 12 characters or fewer"
+		}
+		if strings.IndexFunc(opt.Unit, unicode.IsControl) >= 0 {
+			return http.StatusBadRequest, "indicator unit contains invalid characters"
+		}
+		if opt.NoAmount && strings.TrimSpace(opt.Unit) != "" {
+			return http.StatusBadRequest, "an indicator has either its own unit or no amount"
+		}
+	}
+	return 0, ""
+}
+
 // validateSubjects checks the per-chore subject tags (Phase 5.5).
 func validateSubjects(subjects []string) (int, string) {
 	if len(subjects) > 8 {
@@ -168,17 +197,18 @@ func (h *ChoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Name              string   `json:"name"`
-		Icon              string   `json:"icon"`
-		Color             string   `json:"color"`
-		Category          string   `json:"category"`
-		IndicatorLabels   []string `json:"indicatorLabels"`
-		IndicatorDefaults []string `json:"indicatorDefaults"`
-		FollowUpEnabled   *bool    `json:"followUpEnabled"`
-		MetricType        string   `json:"metricType"`
-		MetricUnit        string   `json:"metricUnit"`
-		Subjects          []string `json:"subjects"`
-		Visibility        *string  `json:"visibility"`
+		Name              string                           `json:"name"`
+		Icon              string                           `json:"icon"`
+		Color             string                           `json:"color"`
+		Category          string                           `json:"category"`
+		IndicatorLabels   []string                         `json:"indicatorLabels"`
+		IndicatorDefaults []string                         `json:"indicatorDefaults"`
+		FollowUpEnabled   *bool                            `json:"followUpEnabled"`
+		MetricType        string                           `json:"metricType"`
+		MetricUnit        string                           `json:"metricUnit"`
+		Subjects          []string                         `json:"subjects"`
+		Visibility        *string                          `json:"visibility"`
+		IndicatorOptions  map[string]chore.IndicatorOption `json:"indicatorOptions"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -197,6 +227,10 @@ func (h *ChoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, code, msg)
 		return
 	}
+	if code, msg := validateIndicatorOptions(req.IndicatorOptions, req.IndicatorLabels); code != 0 {
+		writeError(w, code, msg)
+		return
+	}
 	vis := chore.VisibilityHousehold
 	if req.Visibility != nil {
 		if !chore.ValidVisibility(*req.Visibility) {
@@ -206,7 +240,7 @@ func (h *ChoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 		vis = *req.Visibility
 	}
 
-	created, err := h.service.CreateChoreWithVisibility(r.Context(), *user.HouseholdID, user.ID, req.Name, req.Icon, req.Color, req.Category, req.IndicatorLabels, req.IndicatorDefaults, req.FollowUpEnabled, req.MetricType, req.MetricUnit, req.Subjects, vis)
+	created, err := h.service.CreateChoreWithOptions(r.Context(), *user.HouseholdID, user.ID, req.Name, req.Icon, req.Color, req.Category, req.IndicatorLabels, req.IndicatorDefaults, req.FollowUpEnabled, req.MetricType, req.MetricUnit, req.Subjects, vis, req.IndicatorOptions)
 	if err != nil {
 		if errors.Is(err, chore.ErrNotAdmin) || errors.Is(err, household.ErrNotMember) {
 			writeError(w, http.StatusForbidden, "admin access required")
@@ -264,17 +298,18 @@ func (h *ChoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Name              string    `json:"name"`
-		Icon              string    `json:"icon"`
-		Color             string    `json:"color"`
-		Category          string    `json:"category"`
-		IndicatorLabels   []string  `json:"indicatorLabels"`
-		IndicatorDefaults []string  `json:"indicatorDefaults"`
-		FollowUpEnabled   *bool     `json:"followUpEnabled"`
-		MetricType        *string   `json:"metricType"`
-		MetricUnit        *string   `json:"metricUnit"`
-		Subjects          *[]string `json:"subjects"`
-		Visibility        *string   `json:"visibility"`
+		Name              string                           `json:"name"`
+		Icon              string                           `json:"icon"`
+		Color             string                           `json:"color"`
+		Category          string                           `json:"category"`
+		IndicatorLabels   []string                         `json:"indicatorLabels"`
+		IndicatorDefaults []string                         `json:"indicatorDefaults"`
+		FollowUpEnabled   *bool                            `json:"followUpEnabled"`
+		MetricType        *string                          `json:"metricType"`
+		MetricUnit        *string                          `json:"metricUnit"`
+		Subjects          *[]string                        `json:"subjects"`
+		Visibility        *string                          `json:"visibility"`
+		IndicatorOptions  map[string]chore.IndicatorOption `json:"indicatorOptions"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -313,6 +348,21 @@ func (h *ChoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid visibility")
 		return
 	}
+	if req.IndicatorOptions != nil {
+		labels := req.IndicatorLabels
+		if labels == nil {
+			existing, err := h.service.GetVisible(r.Context(), user.ID, *user.HouseholdID, id)
+			if err != nil {
+				writeError(w, http.StatusNotFound, "chore not found")
+				return
+			}
+			labels = existing.IndicatorLabels
+		}
+		if code, msg := validateIndicatorOptions(req.IndicatorOptions, labels); code != 0 {
+			writeError(w, code, msg)
+			return
+		}
+	}
 
 	// Capture old visibility for schedule-assignment cleanup on household→admins transition.
 	var oldVis string
@@ -325,7 +375,7 @@ func (h *ChoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	updated, err := h.service.UpdateChoreWithVisibility(r.Context(), id, *user.HouseholdID, req.Name, req.Icon, req.Color, req.Category, req.IndicatorLabels, req.IndicatorDefaults, req.FollowUpEnabled, req.MetricType, req.MetricUnit, req.Subjects, req.Visibility, user.ID)
+	updated, err := h.service.UpdateChoreWithOptions(r.Context(), id, *user.HouseholdID, req.Name, req.Icon, req.Color, req.Category, req.IndicatorLabels, req.IndicatorDefaults, req.FollowUpEnabled, req.MetricType, req.MetricUnit, req.Subjects, req.Visibility, user.ID, req.IndicatorOptions)
 	if err != nil {
 		if errors.Is(err, chore.ErrNotAdmin) {
 			writeError(w, http.StatusForbidden, "admin access required")

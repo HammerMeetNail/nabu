@@ -26,6 +26,16 @@
     "%@ (optional)" : {
 
     },
+    "%@ amount in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ amount in %2$@"
+          }
+        }
+      }
+    },
     "%@ doesn't record an amount." : {
 
     },
@@ -108,6 +118,9 @@
 
     },
     "Activity heatmap, %lld logs across %lld weeks" : {
+
+    },
+    "Activity's unit" : {
 
     },
     "Add" : {
@@ -512,6 +525,9 @@
     "Go to Home" : {
 
     },
+    "Hidden" : {
+
+    },
     "Hide" : {
 
     },
@@ -800,6 +816,9 @@
     "No activity yet" : {
 
     },
+    "No amount" : {
+
+    },
     "No chores" : {
 
     },
@@ -879,6 +898,12 @@
 
     },
     "Optional tags logged with this chore" : {
+
+    },
+    "Optional tags logged with this chore. Hide one to stop offering it; its logs keep it." : {
+
+    },
+    "Optional tags logged with this chore. Hide one to stop offering it; its logs keep it. A type can have its own unit, or no amount." : {
 
     },
     "Optional tags to distinguish who a log is about (e.g. twins)" : {
@@ -969,6 +994,9 @@
 
     },
     "Remove subject" : {
+
+    },
+    "Remove type" : {
 
     },
     "Remove widget" : {
@@ -1074,6 +1102,12 @@
 
     },
     "Show password" : {
+
+    },
+    "Show when logging" : {
+
+    },
+    "Shown" : {
 
     },
     "Sign In" : {

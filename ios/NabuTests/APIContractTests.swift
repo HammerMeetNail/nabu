@@ -276,6 +276,11 @@ private let contractChecks: [String: ContractCheck] = [
     "chore-reminder-prefs": contractList(ChoreReminderPrefsResponse.self, "prefs") { $0.prefs.count },
     "chore-restore-default": contractDecodes(ChoreResponse.self),
     "chore-update": contractDecodes(ChoreResponse.self),
+    "chore-update-options": { data in
+        let chore = try contractAnswer(ChoreResponse.self, data).chore
+        try contractExpect(chore.option(for: "🤱 breast").hidden, "breast isn't hidden")
+        try contractExpect(chore.option(for: "🥣 solids").unit == "bites", "solids has no unit")
+    },
     "chores": contractList(ChoresResponse.self, "chores") { $0.chores.count },
     "chores-add-packs": contractList(AddPacksResponse.self, "added") { $0.added.count },
     "chores-seed-defaults": contractStatus,
@@ -311,12 +316,22 @@ private let contractChecks: [String: ContractCheck] = [
         let log = try contractAnswer(LogResponse.self, data)
         try contractExpect(log.latest != nil, "no latest log")
     },
+    "log-create-own-unit": { data in
+        let log = try contractAnswer(LogResponse.self, data).log
+        try contractExpect(log.indicatorAmounts?["🥣 solids"] == TypedAmount(amount: 4, unit: "bites"), "no solids amount")
+        try contractExpect(log.indicatorVolumes?["🍼 formula"] == 90, "no formula volume")
+    },
     "log-delete": contractLogChange,
     "log-update": contractLogChange,
     "logs-history": contractList(HistoryResponse.self, "logs") { $0.logs.count },
     "logs-history-search": contractList(HistoryResponse.self, "logs") { $0.logs.count },
     "logs-latest-per-chore": contractList(LatestLogsResponse.self, "latestLogs") { $0.latestLogs.count },
     "logs-recent-amounts": contractList(RecentAmountsResponse.self, "amounts") { $0.amounts.count },
+    "logs-recent-entries": { data in
+        try contractList(RecentAmountsResponse.self, "entries") { $0.entries.count }(data)
+        let entry = try contractAnswer(RecentAmountsResponse.self, data).entries.first
+        try contractExpect(entry?.indicatorAmounts?["🥣 solids"]?.unit == "bites", "no own-unit amount")
+    },
     "logs-today": contractList(TodayResponse.self, "logs") { $0.logs.count },
     "me": contractUser,
     "me-member": contractUser,

@@ -111,6 +111,61 @@ func validateLogInput(title *string, note string, indicators []string, indicator
 	return nil
 }
 
+// validateIndicatorAmounts checks own-unit amounts: at most one per type, a
+// type's label, an amount in range and a unit. A type's amount is either in
+// the log's unit (indicatorVolumes) or in its own, never both.
+func validateIndicatorAmounts(amounts map[string]TypedAmount, indicatorVolumes map[string]int) error {
+	if len(amounts) > maxIndicators {
+		return fmt.Errorf("%w: too many indicator amounts", ErrInvalidInput)
+	}
+	for label, amount := range amounts {
+		if utf8.RuneCountInString(label) == 0 || utf8.RuneCountInString(label) > maxIndicatorRunes {
+			return fmt.Errorf("%w: indicator amount labels must each be 1-%d characters", ErrInvalidInput, maxIndicatorRunes)
+		}
+		if amount.Amount < 0 || amount.Amount > maxVolumeML {
+			return fmt.Errorf("%w: indicator amounts must be between 0 and %d", ErrInvalidInput, maxVolumeML)
+		}
+		if err := validateUnit(amount.Unit); err != nil {
+			return err
+		}
+		if _, ok := indicatorVolumes[label]; ok {
+			return fmt.Errorf("%w: an indicator's amount is in the log's unit or its own, not both", ErrInvalidInput)
+		}
+	}
+	return nil
+}
+
+// keepSelectedAmounts drops the own-unit amounts of types the log doesn't
+// have: a type taken off a log takes its amount with it.
+func keepSelectedAmounts(amounts map[string]TypedAmount, indicators []string) map[string]TypedAmount {
+	selected := map[string]bool{}
+	for _, label := range indicators {
+		selected[label] = true
+	}
+	var out map[string]TypedAmount
+	for label, amount := range amounts {
+		if selected[label] {
+			if out == nil {
+				out = map[string]TypedAmount{}
+			}
+			out[label] = amount
+		}
+	}
+	return out
+}
+
+func sameAmounts(a, b map[string]TypedAmount) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for label, amount := range a {
+		if other, ok := b[label]; !ok || other != amount {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Service) LogChore(ctx context.Context, householdID, userID, choreID int64, title *string, note string, indicators []string, indicatorVolumes map[string]int, date *time.Time, slotHour *int, completedAt *time.Time, volumeML *int, rating *int, durationSeconds *int, subject *string) (ChoreLog, error) {
 	if err := validateLogInput(title, note, indicators, indicatorVolumes, slotHour, rating, durationSeconds, subject); err != nil {
 		return ChoreLog{}, err
@@ -179,6 +234,9 @@ func (s *Service) LogChoreIdempotent(ctx context.Context, input CreateInput) (Ch
 	if err := validateLogInput(input.Title, input.Note, input.Indicators, input.IndicatorVolumes, input.SlotHour, input.Rating, input.DurationSeconds, input.Subject); err != nil {
 		return ChoreLog{}, false, err
 	}
+	if err := validateIndicatorAmounts(input.IndicatorAmounts, input.IndicatorVolumes); err != nil {
+		return ChoreLog{}, false, err
+	}
 	if err := s.authorizeSubmission(ctx, input); err != nil {
 		return ChoreLog{}, false, err
 	}
@@ -203,6 +261,7 @@ func (s *Service) LogChoreIdempotent(ctx context.Context, input CreateInput) (Ch
 	if err != nil {
 		return ChoreLog{}, false, err
 	}
+	entry.IndicatorAmounts = keepSelectedAmounts(input.IndicatorAmounts, entry.Indicators)
 	entry.IdempotencyKey = input.IdempotencyKey
 	entry.IdempotencyActorID = input.ActorID
 	entry.IdempotencyHash = fingerprint
@@ -259,6 +318,33 @@ func (s *Service) UpdateLog(ctx context.Context, logID int64, householdID int64,
 	if volumeML != nil && (*volumeML < 0 || *volumeML > maxVolumeML) {
 		return fmt.Errorf("%w: amount must be between 0 and %d", ErrInvalidInput, maxVolumeML)
 	}
+	// Own-unit amounts follow the log's types: a patch that changes the types
+	// and not the amounts (as apps from before own units send) still drops the
+	// amount of a type it takes off.
+	amounts := log.IndicatorAmounts
+	if len(patches) > 0 && fields.includes("indicatorAmounts") {
+		amounts = patches[0].IndicatorAmounts
+		volumes := indicatorVolumes
+		if !fields.includes("indicatorVolumes") {
+			volumes = log.IndicatorVolumes
+		}
+		if err := validateIndicatorAmounts(amounts, volumes); err != nil {
+			return err
+		}
+	}
+	finalIndicators := log.Indicators
+	if fields.includes("indicators") {
+		finalIndicators = indicators
+	}
+	keptAmounts := keepSelectedAmounts(amounts, finalIndicators)
+	if fields != nil && !fields.includes("indicatorAmounts") && !sameAmounts(keptAmounts, log.IndicatorAmounts) {
+		copyFields := LogFields{}
+		for key, value := range fields {
+			copyFields[key] = value
+		}
+		copyFields["indicatorAmounts"] = true
+		fields = copyFields
+	}
 	if len(patches) > 0 && fields.includes("metricUnit") {
 		if patches[0].MetricUnit == nil {
 			return fmt.Errorf("%w: unit cannot be null", ErrInvalidInput)
@@ -296,6 +382,7 @@ func (s *Service) UpdateLog(ctx context.Context, logID int64, householdID int64,
 	}
 	log.Indicators = indicators
 	log.IndicatorVolumes = indicatorVolumes
+	log.IndicatorAmounts = keptAmounts
 	log.VolumeML = volumeML
 	log.Rating = rating
 	log.DurationSeconds = durationSeconds

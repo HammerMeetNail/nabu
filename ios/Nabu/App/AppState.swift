@@ -63,6 +63,9 @@ final class AppState {
     var schedules: [ChoreSchedule] = []
     var recentAmounts: [Int: [Int]] = [:]
     var recentAmountUnits: [Int: String] = [:]
+    /// A type activity's recent feeds, whole (types and amounts), for the
+    /// unit in recentAmountUnits.
+    var recentEntries: [Int: [RecentEntry]] = [:]
     var latestLogs: [Int: ChoreLog] = [:]
     var notifications: [AppNotification] = []
     var notificationCursor: String?
@@ -172,6 +175,7 @@ final class AppState {
         latestLogs = [:]
         recentAmounts = [:]
         recentAmountUnits = [:]
+        recentEntries = [:]
         notifications = []
         notificationCursor = nil
         notificationLoading = false
@@ -224,6 +228,7 @@ final class AppState {
         latestLogs = [:]
         recentAmounts = [:]
         recentAmountUnits = [:]
+        recentEntries = [:]
         choreOrder = []
         hiddenHomeChoreIDs = []
         historyChoreFilter = nil

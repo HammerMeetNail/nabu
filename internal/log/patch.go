@@ -7,8 +7,11 @@ type LogFields map[string]bool
 
 type Patch struct {
 	MetricUnit *string
-	ActorID    int64
-	Fields     LogFields
+	// IndicatorAmounts replaces the log's own-unit amounts when Fields
+	// includes "indicatorAmounts".
+	IndicatorAmounts map[string]TypedAmount
+	ActorID          int64
+	Fields           LogFields
 }
 
 func (f LogFields) includes(name string) bool { return f == nil || f[name] }
@@ -33,6 +36,9 @@ func mergeLog(existing, next ChoreLog, fields LogFields) ChoreLog {
 	}
 	if fields.includes("indicatorVolumes") {
 		existing.IndicatorVolumes = next.IndicatorVolumes
+	}
+	if fields.includes("indicatorAmounts") {
+		existing.IndicatorAmounts = next.IndicatorAmounts
 	}
 	if fields.includes("volumeML") {
 		existing.VolumeML = next.VolumeML

@@ -87,3 +87,103 @@ final class RecentVolumesTests: XCTestCase {
         XCTAssertTrue(selection.indicatorVolumes.isEmpty)
     }
 }
+
+/// Mirrors the PWA's `type-options.js`: hidden types, own units, no amount,
+/// recent feeds and Manage's settings.
+final class ActivityTypeTests: XCTestCase {
+    private let formula = "🍼 formula", breast = "🤱 breast", solids = "🥣 solids", snack = "🍪 snack"
+
+    private var feed: Chore {
+        Chore(id: 1, householdId: 1, name: "Feed Baby", icon: "🍼", color: "#EC4899", sortOrder: 0,
+              category: "feeding", isPredefined: true, predefinedKey: "Feed Baby", createdBy: nil,
+              createdAt: Date(), indicatorLabels: [formula, breast, solids, snack],
+              indicatorDefaults: [formula], hasVolumeML: true, metricType: "amount", metricUnit: "mL",
+              indicatorOptions: [breast: IndicatorOption(hidden: true),
+                                 solids: IndicatorOption(unit: "bites"),
+                                 snack: IndicatorOption(noAmount: true)])
+    }
+
+    private func log(_ indicators: [String], volumes: [String: Int]? = nil,
+                     amounts: [String: TypedAmount]? = nil) -> ChoreLog {
+        ChoreLog(id: 1, householdId: 1, userId: 1, choreId: 1, completedAt: Date(), note: "",
+                 indicators: indicators, slotHour: nil, createdAt: Date(), volumeML: nil,
+                 indicatorVolumes: volumes, metricUnit: "mL", indicatorAmounts: amounts)
+    }
+
+    func testNewLogsLeaveHiddenTypesOff() {
+        XCTAssertEqual(sheetTypes(feed, log: nil), [formula, solids, snack])
+    }
+
+    func testEditingALogKeepsItsHiddenAndRemovedTypes() {
+        let old = log([breast, "🥛 cow"], volumes: [breast: 60, "🥛 cow": 30])
+        XCTAssertEqual(sheetTypes(feed, log: old), [formula, breast, solids, snack, "🥛 cow"])
+    }
+
+    func testEachTypeRecordsItsAmountItsOwnWay() {
+        XCTAssertEqual(typeAmount(feed, label: formula, log: nil), .log)
+        XCTAssertEqual(typeAmount(feed, label: solids, log: nil), .own("bites"))
+        XCTAssertEqual(typeAmount(feed, label: snack, log: nil), .none)
+    }
+
+    func testALogKeepsTheUnitItWasRecordedIn() {
+        // Solids was logged in mL before it had a unit; snack in spoons.
+        let old = log([solids, snack], volumes: [solids: 20], amounts: [snack: TypedAmount(amount: 2, unit: "spoons")])
+        XCTAssertEqual(typeAmount(feed, label: solids, log: old), .log)
+        XCTAssertEqual(typeAmount(feed, label: snack, log: old), .own("spoons"))
+    }
+
+    func testRecentEntryTextJoinsItsTypes() {
+        let entry = RecentEntry(indicators: [formula, solids, snack], indicatorVolumes: [formula: 90],
+                                indicatorAmounts: [solids: TypedAmount(amount: 3, unit: "bites")])
+        XCTAssertEqual(recentEntryText(entry, chore: feed, volumeUnit: "ml"), "\(formula) 90 mL + \(solids) 3 bites + \(snack)")
+    }
+
+    func testApplyingARecentEntrySetsTypesAndAmounts() {
+        let entry = RecentEntry(indicators: [formula, solids], indicatorVolumes: [formula: 90],
+                                indicatorAmounts: [solids: TypedAmount(amount: 3, unit: "bites")])
+        let applied = applyRecentEntry(entry, chore: feed, labels: sheetTypes(feed, log: nil), unit: "mL")
+        XCTAssertEqual(applied.indicators, [formula, solids])
+        XCTAssertEqual(applied.volumeTexts, [formula: "90"])
+        XCTAssertEqual(applied.ownTexts, [solids: "3"])
+    }
+
+    func testARecentAmountInAnOldUnitIsNotApplied() {
+        let entry = RecentEntry(indicators: [solids], indicatorVolumes: nil,
+                                indicatorAmounts: [solids: TypedAmount(amount: 2, unit: "spoons")])
+        let applied = applyRecentEntry(entry, chore: feed, labels: sheetTypes(feed, log: nil), unit: "mL")
+        XCTAssertEqual(applied.indicators, [solids])
+        XCTAssertEqual(applied.ownTexts[solids], "")
+    }
+
+    func testManageSavesSettingsOnlyWhereTheyApply() {
+        var rows = TypeRow.rows(for: feed)
+        rows[0].isDefault = true
+        rows[1].isDefault = true // hidden: never a default
+        rows.append(TypeRow(label: "  ", isDefault: false, option: IndicatorOption()))
+        let amount = collectTypeSettings(rows, metricType: "amount")
+        XCTAssertEqual(amount.labels, [formula, breast, solids, snack])
+        XCTAssertEqual(amount.defaults, [formula])
+        XCTAssertEqual(amount.options, [breast: IndicatorOption(hidden: true),
+                                        solids: IndicatorOption(unit: "bites"),
+                                        snack: IndicatorOption(noAmount: true)])
+        // Without an amount, only "hidden" means anything.
+        XCTAssertEqual(collectTypeSettings(rows, metricType: "none").options, [breast: IndicatorOption(hidden: true)])
+    }
+
+    func testOptionsEncodeOnlyWhatIsSet() throws {
+        let data = try JSONEncoder().encode([solids: IndicatorOption(unit: "bites"), breast: IndicatorOption(hidden: true)])
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]]
+        XCTAssertEqual(json?[solids]?.keys.sorted(), ["unit"])
+        XCTAssertEqual(json?[breast]?.keys.sorted(), ["hidden"])
+    }
+
+    func testAnOlderServerAnswerDecodes() throws {
+        let chore = try apiDecoder.decode(Chore.self, from: Data("""
+        {"id":1,"householdId":1,"name":"Feed Baby","icon":"🍼","color":"#EC4899","sortOrder":0,"category":"feeding",
+         "isPredefined":true,"createdAt":"2026-01-02T03:04:05Z","hasVolumeML":true}
+        """.utf8))
+        XCTAssertTrue(chore.indicatorOptions.isEmpty)
+        let recent = try apiDecoder.decode(RecentAmountsResponse.self, from: Data(#"{"amounts":[90]}"#.utf8))
+        XCTAssertEqual(recent.entries, [])
+    }
+}

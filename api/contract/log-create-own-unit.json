@@ -1,0 +1,79 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/logs",
+    "body": {
+      "choreId": 1,
+      "completedAt": "2026-01-02T03:04:05Z",
+      "date": "2026-01-02",
+      "hour": 10,
+      "idempotencyKey": "00000000-0000-4000-8000-000000000003",
+      "indicatorAmounts": {
+        "🥣 solids": {
+          "amount": 4,
+          "unit": "bites"
+        }
+      },
+      "indicatorVolumes": {
+        "🍼 formula": 90
+      },
+      "indicators": [
+        "🍼 formula",
+        "🥣 solids"
+      ],
+      "metricUnit": "mL",
+      "note": ""
+    }
+  },
+  "status": 201,
+  "response": {
+    "latest": {
+      "choreId": 1,
+      "completedAt": "2026-01-02T03:04:05Z",
+      "createdAt": "2026-01-02T03:04:05.123456Z",
+      "householdId": 1,
+      "id": 3,
+      "indicatorAmounts": {
+        "🥣 solids": {
+          "amount": 4,
+          "unit": "bites"
+        }
+      },
+      "indicatorVolumes": {
+        "🍼 formula": 90
+      },
+      "indicators": [
+        "🍼 formula",
+        "🥣 solids"
+      ],
+      "metricUnit": "mL",
+      "note": "",
+      "slotHour": 10,
+      "userId": 1
+    },
+    "log": {
+      "choreId": 1,
+      "completedAt": "2026-01-02T03:04:05Z",
+      "createdAt": "2026-01-02T03:04:05.123456Z",
+      "householdId": 1,
+      "id": 3,
+      "indicatorAmounts": {
+        "🥣 solids": {
+          "amount": 4,
+          "unit": "bites"
+        }
+      },
+      "indicatorVolumes": {
+        "🍼 formula": 90
+      },
+      "indicators": [
+        "🍼 formula",
+        "🥣 solids"
+      ],
+      "metricUnit": "mL",
+      "note": "",
+      "slotHour": 10,
+      "userId": 1
+    }
+  }
+}

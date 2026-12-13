@@ -1275,15 +1275,23 @@ final class NabuHomeLogFlowUITests: XCTestCase {
     func testLogFeedBabySucceeds() throws {
         openLogSheet(forChore: "Feed Baby")
 
-        let volumeButton = app.textFields["indicator-amount-input"]
-        XCTAssertTrue(volumeButton.waitForExistence(timeout: 3))
-        let recentAmount = app.buttons["120 mL"]
+        // A type activity's recent chips are whole feeds: types and amounts.
+        let recentFeed = app.buttons["Formula 120 mL"]
+        XCTAssertTrue(recentFeed.waitForExistence(timeout: 5))
         for _ in 0..<8 {
-            if recentAmount.exists && recentAmount.isHittable { break }
+            if recentFeed.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(recentAmount.exists && recentAmount.isHittable)
-        recentAmount.tap()
+        XCTAssertTrue(recentFeed.isHittable)
+        XCTAssertFalse(app.buttons["90 mL"].exists, "no amount-only chips for a type activity")
+        recentFeed.tap()
+        // The Form makes a row only once it's on screen.
+        let volumeButton = app.textFields["indicator-amount-input"]
+        for _ in 0..<8 {
+            if volumeButton.exists && volumeButton.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(volumeButton.exists)
         XCTAssertEqual(volumeButton.value as? String, "120")
 
         saveLog()

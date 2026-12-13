@@ -33,5 +33,12 @@ func (h *LogHandler) RecentAmounts(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, "failed to load recent amounts", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"amounts": amounts})
+	// A type activity's sheet offers whole recent entries (types and their
+	// amounts); amounts stays for apps that offer bare numbers.
+	entries, err := h.service.RecentEntries(r.Context(), user.ID, *user.HouseholdID, choreID, r.URL.Query().Get("unit"))
+	if err != nil {
+		writeServerError(w, "failed to load recent amounts", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"amounts": amounts, "entries": entries})
 }

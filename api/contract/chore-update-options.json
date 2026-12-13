@@ -1,0 +1,67 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/chores/1",
+    "body": {
+      "indicatorDefaults": [
+        "🍼 formula"
+      ],
+      "indicatorLabels": [
+        "🍼 formula",
+        "🤱 breast",
+        "🥣 solids"
+      ],
+      "indicatorOptions": {
+        "🤱 breast": {
+          "hidden": true
+        },
+        "🥣 solids": {
+          "unit": "bites"
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "chore": {
+      "category": "feeding",
+      "color": "#EC4899",
+      "createdAt": "2026-01-02T03:04:05.123456Z",
+      "createdBy": null,
+      "followUpEnabled": true,
+      "hasRating": false,
+      "hasVolumeML": true,
+      "householdId": 1,
+      "icon": "🍼",
+      "id": 1,
+      "indicatorDefaults": [
+        "🍼 formula"
+      ],
+      "indicatorLabels": [
+        "🍼 formula",
+        "🤱 breast",
+        "🥣 solids"
+      ],
+      "indicatorOptions": {
+        "🤱 breast": {
+          "hidden": true
+        },
+        "🥣 solids": {
+          "unit": "bites"
+        }
+      },
+      "isPredefined": false,
+      "lastFollowUpMinutes": 0,
+      "metricType": "amount",
+      "metricUnit": "mL",
+      "name": "Feed Ada",
+      "namedFor": "Ada",
+      "predefinedKey": "",
+      "sortOrder": 0,
+      "subjects": [],
+      "templateKey": "Feed Baby",
+      "visibility": "household"
+    },
+    "status": "updated"
+  }
+}
