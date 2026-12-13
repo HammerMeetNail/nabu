@@ -303,35 +303,40 @@ struct LogSheet: View {
         }
     }
 
-    /// A type's choices, a button each that a tap turns on or off, so a feed
-    /// can be carrot and chicken; they wrap onto as many lines as they need
-    /// (PWA `.indicator-choices`).
+    /// A type's choices as one field, however many it offers: it shows the
+    /// picks ("carrot, chicken") and opens a menu with a checkmark for each,
+    /// which stays open while several are ticked (PWA `.indicator-choices`).
     private func choicePicker(_ label: String, choices: [String]) -> some View {
         let picked = choiceSelections[label] ?? []
-        return ChoiceFlowLayout(spacing: 6) {
+        let summary = choices.filter { picked.contains($0) }.joined(separator: ", ")
+        return Menu {
             ForEach(choices, id: \.self) { choice in
-                let isOn = picked.contains(choice)
-                Button {
-                    toggleChoice(choice, label: label, offered: choices)
-                } label: {
+                Toggle(isOn: Binding(
+                    get: { (choiceSelections[label] ?? []).contains(choice) },
+                    set: { _ in toggleChoice(choice, label: label, offered: choices) }
+                )) {
                     Text(verbatim: choice)
-                        .font(.subheadline)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 36)
-                        .background(isOn ? Color.accentColor : DesignColors.surfaceSecondary)
-                        .foregroundColor(isOn ? .white : .primary)
-                        .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: choice))
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .accessibilityIdentifier("indicator-choice-\(choice)")
             }
+        } label: {
+            HStack(spacing: 8) {
+                Text(verbatim: summary.isEmpty ? "Choose…" : summary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundColor(summary.isEmpty ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(.separator)))
         }
-        .accessibilityElement(children: .contain)
+        .menuActionDismissBehavior(.disabled)
         .accessibilityLabel(Text("\(label) choices"))
+        .accessibilityValue(Text(verbatim: summary.isEmpty ? "None" : summary))
         .accessibilityIdentifier("indicator-choices")
     }
 
@@ -934,51 +939,5 @@ struct StarRatingView: View {
     static func rating(at x: CGFloat, of width: CGFloat) -> Int {
         let pct = min(max(x / width, 0), 1)
         return Int((pct * 50 / 5).rounded()) * 5
-    }
-}
-
-/// Lays its views out left to right, wrapping onto a new line where the next
-/// doesn't fit: a type's choices on the log sheet.
-private struct ChoiceFlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
-        let width = rows.map { $0.width }.max() ?? 0
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
-        return CGSize(width: proposal.width ?? width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
-                x += min(size.width, bounds.width) + spacing
-            }
-            y += row.height + spacing
-        }
-    }
-
-    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
-
-    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
-            let itemWidth = min(size.width, width)
-            if !row.indices.isEmpty && row.width + spacing + itemWidth > width {
-                rows.append(row)
-                row = Row()
-            }
-            row.width += (row.indices.isEmpty ? 0 : spacing) + itemWidth
-            row.height = max(row.height, size.height)
-            row.indices.append(index)
-        }
-        if !row.indices.isEmpty { rows.append(row) }
-        return rows
     }
 }

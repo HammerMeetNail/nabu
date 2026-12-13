@@ -75,7 +75,7 @@ test('a feed logs without a scroll, and Log stays in view as the sheet scrolls',
 
   // The foods are in solids' amount column, hidden until solids is on.
   const food = sheet.locator(`.indicator-choices[data-indicator="${SOLIDS}"]`);
-  await expect(food.locator('.choice-chip[aria-pressed="true"]')).toHaveText(['banana']);
+  await expect(food.locator('.choice-field-text')).toHaveText('banana');
   await sheet.locator(`[data-action="toggle-indicator"][data-label="${SOLIDS}"]`).click();
   await expect(food).toBeHidden();
   await sheet.locator(`[data-action="toggle-indicator"][data-label="${SOLIDS}"]`).click();
@@ -84,7 +84,9 @@ test('a feed logs without a scroll, and Log stays in view as the sheet scrolls',
   const [amountBox, foodBox] = [await amount.boundingBox(), await food.boundingBox()];
   expect(Math.abs(foodBox.x - amountBox.x)).toBeLessThanOrEqual(1);
   expect(foodBox.y).toBeGreaterThanOrEqual(amountBox.y + amountBox.height);
-  await food.locator('.choice-chip[data-choice="avocado"]').click();
+  // The phone's own list (this runs with a touch screen) picks avocado too.
+  await food.locator('select.indicator-choice-select').selectOption(['banana', 'avocado']);
+  await expect(food.locator('.choice-field-text')).toHaveText('banana, avocado');
 
   // Logging from where the sheet opened.
   const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/logs' && r.request().method() === 'POST');

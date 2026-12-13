@@ -4,7 +4,7 @@ import { apiFetch } from "./api.js";
 import { isVolumeMetric, formatAmount, amountUnitOptions, amountInputValue } from './metrics.js';
 import { escapeHTML, volumeOptions, formatVolume } from "./utils.js";
 import { renderNumberInput } from './number-input.js';
-import { pickedChoices, renderRecentEntries, sheetTypes, typeAmount, typeChoices } from './type-options.js';
+import { choicesSummary, pickedChoices, renderRecentEntries, sheetTypes, typeAmount, typeChoices, usesNativeChoicePicker } from './type-options.js';
 
 // Gear (cog) icon for the "manage chore" action — matches the gear used by
 // the Settings tab (web/templates/index.html), not a sun/asterisk shape.
@@ -480,17 +480,24 @@ function renderIndicatorChip(label, on) {
   return `<button type="button" class="log-chip${on ? ' log-chip--on' : ''}" data-action="toggle-indicator" data-label="${escapeHTML(label)}" aria-pressed="${on}">${escapeHTML(label)}</button>`;
 }
 
-// A type with choices (foods for solids) offers each as a button under its
-// amount, across the amount and unit columns: tap as many as were eaten,
-// carrot and chicken. Like an amount, they're hidden until the type is on.
-function renderIndicatorChoice(label, on, choices, picked = []) {
+// A type with choices (foods for solids) has one field under its amount,
+// across the amount and unit columns, however many it offers: it shows what's
+// picked ("carrot, chicken") and opens a list to tick as many as were eaten.
+// On a touch screen the list is the phone's own (a multiple select, over the
+// field); elsewhere it drops down from the field. The select holds what's
+// picked either way. Like an amount, it's hidden until the type is on.
+function renderIndicatorChoice(label, on, choices, picked = [], native = usesNativeChoicePicker()) {
   if (!choices?.length) return "";
   const chosen = new Set(picked);
-  const buttons = choices.map(choice => {
-    const pressed = chosen.has(choice);
-    return `<button type="button" class="choice-chip${pressed ? " choice-chip--on" : ""}" data-action="toggle-choice" data-choice="${escapeHTML(choice)}" data-key="choice-${escapeHTML(choice)}" aria-pressed="${pressed}">${escapeHTML(choice)}</button>`;
-  }).join("");
-  return `<div class="indicator-choices" role="group" data-indicator="${escapeHTML(label)}" aria-label="${escapeHTML(label)} choices"${on ? "" : " hidden"}>${buttons}</div>`;
+  const name = escapeHTML(label);
+  const options = choices.map(choice =>
+    `<option value="${escapeHTML(choice)}"${chosen.has(choice) ? " selected" : ""}>${escapeHTML(choice)}</option>`).join("");
+  const select = `<select multiple class="indicator-choice-select" data-action="pick-choices" aria-label="${name} choices"${native ? "" : " hidden"}>${options}</select>`;
+  const field = `<button type="button" class="select-input choice-field" data-action="open-choices"${native
+    ? ` tabindex="-1" aria-hidden="true"` : ` aria-haspopup="true" aria-expanded="false"`}><span class="sr-only">${name} choices: </span><span class="choice-field-text">${escapeHTML(choicesSummary(choices, picked))}</span></button>`;
+  const menu = native ? "" : `<div class="choice-menu" role="group" aria-label="${name} choices" hidden>${choices.map(choice =>
+    `<label class="choice-menu-item"><input type="checkbox" data-action="tick-choice" value="${escapeHTML(choice)}"${chosen.has(choice) ? " checked" : ""}><span>${escapeHTML(choice)}</span></label>`).join("")}</div>`;
+  return `<div class="indicator-choices${native ? " indicator-choices--native" : ""}" data-indicator="${name}"${on ? "" : " hidden"}>${field}${select}${menu}</div>`;
 }
 
 // A type with its own unit ("4 bites" of solids): its amount sits beside it

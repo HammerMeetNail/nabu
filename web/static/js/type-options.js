@@ -77,6 +77,20 @@ export function choicesText(entry, label) {
   return pickedChoices(entry, label).join(", ");
 }
 
+// What a type's choices field shows: the picks, in the order the type offers
+// them, or "Choose…" while there are none.
+export function choicesSummary(choices, picked) {
+  const chosen = new Set(picked);
+  const shown = choices.filter(choice => chosen.has(choice));
+  return shown.length ? shown.join(", ") : "Choose…";
+}
+
+// A touch screen picks a type's choices in the phone's own list (iOS's wheel
+// with checkmarks, Android's dialog); a mouse in a list under the field.
+export function usesNativeChoicePicker() {
+  return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+}
+
 // The choices a sheet offers for a type: the activity's, and the log's own
 // picks the type no longer offers, so an edit never drops them.
 export function typeChoices(chore, label, log = null) {

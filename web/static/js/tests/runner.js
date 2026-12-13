@@ -3305,18 +3305,27 @@ describe("Activity types: hide, own unit, no amount", () => {
   const withFoods = { ...feed, indicatorOptions: { ...feed.indicatorOptions,
     "🥣 solids": { unit: "bites", choices: ["banana", "avocado"] }, "🍪 snack": { noAmount: true, choices: ["rusk"] } } };
   const choiceOf = (doc, label) => field(doc, ".indicator-choices", label);
-  const chips = group => [...group.querySelectorAll(".choice-chip")].map(chip => chip.dataset.choice);
-  const pressed = group => [...group.querySelectorAll('.choice-chip[aria-pressed="true"]')].map(chip => chip.dataset.choice);
+  const chips = group => [...group.querySelector(".indicator-choice-select").options].map(option => option.value);
+  const pressed = group => [...group.querySelector(".indicator-choice-select").options].filter(option => option.selected).map(option => option.value);
+  const fieldText = group => group.querySelector(".choice-field-text").textContent;
 
-  it("a type with choices offers each as a button, off until the type is on", async () => {
+  it("a type with choices has one field that opens a list of them, off until the type is on", async () => {
     const { renderLogSheet } = await import("../schedule.js");
     const doc = sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, { volumeUnit: "ml" }));
     const solids = choiceOf(doc, "🥣 solids");
     assert.deepEqual(chips(solids), ["banana", "avocado"]);
     assert.deepEqual(pressed(solids), []);
     assert.equal(solids.hidden, true);
-    assert.equal(solids.getAttribute("role"), "group");
-    assert.equal(solids.getAttribute("aria-label"), "🥣 solids choices");
+    assert.equal(fieldText(solids), "Choose…");
+    // Without a touch screen the list drops down from the field: a tick each.
+    const field = solids.querySelector(".choice-field");
+    assert.equal(field.getAttribute("aria-expanded"), "false");
+    assert.equal(field.textContent, "🥣 solids choices: Choose…");
+    const menu = solids.querySelector(".choice-menu");
+    assert.equal(menu.hidden, true);
+    assert.equal(menu.getAttribute("aria-label"), "🥣 solids choices");
+    assert.deepEqual([...menu.querySelectorAll("input[type=checkbox]")].map(box => box.value), ["banana", "avocado"]);
+    assert.equal(solids.querySelector(".indicator-choice-select").hidden, true);
     assert.equal(solids.closest(".indicator-row").querySelector(".indicator-own-amount").dataset.indicator, "🥣 solids");
     // A type without an amount has its choices beside it.
     const snack = choiceOf(doc, "🍪 snack");
@@ -3331,6 +3340,8 @@ describe("Activity types: hide, own unit, no amount", () => {
     }));
     const solids = choiceOf(open(["avocado", "banana"]), "🥣 solids");
     assert.deepEqual(pressed(solids), ["banana", "avocado"]);
+    assert.equal(fieldText(solids), "banana, avocado");
+    assert.deepEqual([...solids.querySelectorAll(".choice-menu input:checked")].map(box => box.value), ["banana", "avocado"]);
     assert.equal(solids.hidden, false);
     assert.deepEqual(pressed(choiceOf(open(["kiwi", "avocado"]), "🥣 solids")), ["avocado"]);
   });
@@ -3368,6 +3379,46 @@ describe("Activity types: hide, own unit, no amount", () => {
     assert.deepEqual(choiceLists({ indicatorChoiceLists: { "🥣 solids": "carrot" } }), {});
     assert.deepEqual(choiceLists(null), {});
     assert.equal(choicesText({ indicatorChoiceLists: { "🥣 solids": ["carrot", "chicken"] } }, "🥣 solids"), "carrot, chicken");
+  });
+
+  it("on a touch screen the phone's own list lies over the field", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const saved = globalThis.matchMedia;
+    globalThis.matchMedia = query => ({ matches: query === "(pointer: coarse)" });
+    try {
+      const doc = sheetDoc(renderLogSheet(withFoods, null, "2026-12-01", [], 1, null, {
+        volumeUnit: "ml", cachedIndicators: ["🥣 solids"], cachedIndicatorChoices: { "🥣 solids": ["avocado"] },
+      }));
+      const solids = choiceOf(doc, "🥣 solids");
+      assert.ok(solids.classList.contains("indicator-choices--native"));
+      const select = solids.querySelector(".indicator-choice-select");
+      assert.equal(select.hidden, false);
+      assert.equal(select.multiple, true);
+      assert.equal(select.getAttribute("aria-label"), "🥣 solids choices");
+      assert.deepEqual(pressed(solids), ["avocado"]);
+      assert.equal(solids.querySelector(".choice-menu"), null);
+      // The field only shows what the select picked.
+      const field = solids.querySelector(".choice-field");
+      assert.equal(field.getAttribute("aria-hidden"), "true");
+      assert.equal(field.getAttribute("tabindex"), "-1");
+      assert.equal(fieldText(solids), "avocado");
+    } finally {
+      globalThis.matchMedia = saved;
+    }
+  });
+
+  it("escapes a picked choice and the type's name in its field and list", async () => {
+    const { renderLogSheet } = await import("../schedule.js");
+    const hostile = "<img src=x onerror=alert(1)>";
+    const chore = { ...feed, indicatorLabels: [...feed.indicatorLabels, `<b>${hostile}</b>`],
+      indicatorOptions: { [`<b>${hostile}</b>`]: { unit: "bites", choices: [hostile, "pear"] } } };
+    const html = renderLogSheet(chore, null, "2026-12-01", [], 1, null, {
+      volumeUnit: "ml", cachedIndicators: [`<b>${hostile}</b>`], cachedIndicatorChoices: { [`<b>${hostile}</b>`]: [hostile, "pear"] },
+    });
+    assert.ok(!html.includes("<img src=x") && !html.includes("<b>"));
+    const group = sheetDoc(html).querySelector(".indicator-choices");
+    assert.equal(group.querySelector(".choice-field-text").textContent, `${hostile}, pear`);
+    assert.equal(group.querySelector(".choice-menu input").value, hostile);
   });
 
   it("escapes a type's choices on the log sheet, in recent entries and on Activity", async () => {

@@ -2016,7 +2016,7 @@ export async function init() {
         const indicatorChoices = {};
         document.querySelectorAll('.indicator-choices').forEach(group => {
           const indicator = group.dataset.indicator;
-          const picked = [...group.querySelectorAll('.choice-chip[aria-pressed="true"]')].map(chip => chip.dataset.choice);
+          const picked = [...(group.querySelector('.indicator-choice-select')?.selectedOptions || [])].map(option => option.value);
           if (indicator && picked.length && indicators.includes(indicator)) indicatorChoices[indicator] = picked;
         });
         const volumeSelect = document.querySelector('#log-volume');

@@ -5680,44 +5680,89 @@ body[data-display] #app { max-width: none; }
   margin-top: 12px;
 }
 
-/* A type's choices (foods for solids) go under its amount, across the
-   amount and unit columns, or beside the type when it has no amount: a
-   button for each, which a tap turns on or off, so a feed can be carrot and
-   chicken. They wrap onto as many lines as they need. */
+/* A type's choices (foods for solids) are one field under its amount,
+   across the amount and unit columns, or beside the type when it has no
+   amount, however many it offers: it shows the picks ("carrot, chicken") and
+   opens a list to tick as many as were eaten. */
 .indicator-choices {
   grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  position: relative;
   min-width: 0;
 }
 .indicator-choices[hidden] { display: none; }
-/* Beside a type without an amount, its first line of choices lines up with
-   it, however many lines they take. */
-.indicator-row--choice-only .log-chip { align-self: start; }
 
-.choice-chip {
-  display: inline-flex;
+.choice-field {
+  display: flex;
   align-items: center;
-  min-height: 40px;
-  max-width: 100%;
-  padding: 4px 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
+  gap: 8px;
+  height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.choice-chip--on {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
+.choice-field-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+/* The field's arrow, as a select draws one. */
+.choice-field::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 4px 0;
+  border-right: 2px solid var(--text-secondary);
+  border-bottom: 2px solid var(--text-secondary);
+  transform: rotate(45deg);
+}
+
+/* On a touch screen the select lies over the field, unseen, so a tap opens
+   the phone's own list (iOS's wheel with checkmarks), and the field shows
+   what it picked. */
+.indicator-choices--native .indicator-choice-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* Elsewhere the list drops down over what's below the field, so the sheet
+   doesn't grow, and scrolls when it's long. */
+.choice-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  max-height: 264px;
+  overflow-y: auto;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.choice-menu--up { top: auto; bottom: calc(100% + 4px); }
+.choice-menu[hidden] { display: none; }
+.choice-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 14px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.choice-menu-item:hover { background: var(--bg); }
+.choice-menu-item input { width: 18px; height: 18px; flex: none; accent-color: var(--primary); }
+.choice-menu-item span { min-width: 0; overflow-wrap: anywhere; }
 
 .indicator-choices-input {
   flex: 1;

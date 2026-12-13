@@ -31,9 +31,28 @@ const SOLIDS = '🥣 solids';
 
 const chip = (page, label) => page.locator(`.bottom-sheet [data-action="toggle-indicator"][data-label="${label}"]`);
 const ownAmount = (page, label) => page.locator(`.indicator-own-amount[data-indicator="${label}"]`);
+// A type's foods are one field that opens a list to tick them in: on a touch
+// screen (as these tests run, but for the mouse block below) the phone's own,
+// from a multiple select over the field; with a mouse, one under it. The
+// select holds the picks either way.
 const foods = (page, label = SOLIDS) => page.locator(`.indicator-choices[data-indicator="${label}"]`);
-const food = (page, name, label = SOLIDS) => foods(page, label).locator(`.choice-chip[data-choice="${name}"]`);
-const picked = (page, label = SOLIDS) => foods(page, label).locator('.choice-chip[aria-pressed="true"]');
+const foodField = (page, label = SOLIDS) => foods(page, label).locator('.choice-field');
+const foodText = (page, label = SOLIDS) => foods(page, label).locator('.choice-field-text');
+const foodSelect = (page, label = SOLIDS) => foods(page, label).locator('select.indicator-choice-select');
+const picked = (page, label = SOLIDS) => foodSelect(page, label).locator('option:checked');
+// Ticks or unticks a food, in whichever list the sheet has.
+const food = (page, name, label = SOLIDS) => ({
+  click: async () => {
+    const group = foods(page, label);
+    if (await group.locator('.choice-menu').count()) {
+      if (await group.locator('.choice-menu').isHidden()) await foodField(page, label).click();
+      await group.locator(`.choice-menu input[value="${name}"]`).click();
+      return;
+    }
+    const now = await foodSelect(page, label).evaluate(el => [...el.selectedOptions].map(o => o.value));
+    await foodSelect(page, label).selectOption(now.includes(name) ? now.filter(v => v !== name) : [...now, name]);
+  },
+});
 
 async function openFeedSheet(page, feed) {
   await page.locator(`.home-chore-card[data-home-chore-id="${feed.id}"]`).click();
@@ -115,7 +134,7 @@ test.describe('Feed Baby food choices', () => {
     // The foods are hidden until solids is on, and none is picked.
     await openFeedSheet(page, feed);
     await expect(foods(page)).toBeHidden();
-    await expect(foods(page).locator('.choice-chip')).toHaveText(['carrot', 'chicken', 'oatmeal']);
+    await expect(foodSelect(page).locator('option')).toHaveText(['carrot', 'chicken', 'oatmeal']);
     await expect(foods(page, FORMULA)).toHaveCount(0);
     // A solids-only feed: formula, preselected by default, goes off.
     await expect(chip(page, FORMULA)).toHaveAttribute('aria-pressed', 'true');
@@ -129,6 +148,7 @@ test.describe('Feed Baby food choices', () => {
     await food(page, 'chicken').click();
     await food(page, 'oatmeal').click();
     await expect(picked(page)).toHaveText(['carrot', 'chicken']);
+    await expect(foodText(page)).toHaveText('carrot, chicken');
     await ownAmount(page, SOLIDS).fill('5');
     const post = await saveLog(page);
     expect(post.request().postDataJSON().indicatorChoiceLists).toEqual({ [SOLIDS]: ['carrot', 'chicken'] });
@@ -143,7 +163,7 @@ test.describe('Feed Baby food choices', () => {
     await page.reload();
     await page.waitForSelector('.home-grid', { timeout: 15000 });
     await openFeedSheet(page, feed);
-    await expect(picked(page)).toHaveText(['carrot', 'chicken']);
+    await expect(foodText(page)).toHaveText('carrot, chicken');
     await expect(page.locator('.recent-entry-chip').first()).toHaveText(`${SOLIDS} carrot, chicken 5 bites`);
     await closeSheet(page);
 
@@ -166,6 +186,7 @@ test.describe('Feed Baby food choices', () => {
     await expect(picked(page)).toHaveText(['carrot', 'chicken', 'oatmeal']);
     await page.locator('.recent-entry-chip').filter({ hasText: 'chicken, oatmeal' }).click();
     await expect(picked(page)).toHaveText(['chicken', 'oatmeal']);
+    await expect(foodText(page)).toHaveText('chicken, oatmeal');
   });
 
   test('a type without an amount takes only its foods, and leaving it off records none', async ({ page }) => {
@@ -258,3 +279,89 @@ test.describe('Feed Baby food choices', () => {
     }
   });
 });
+// On a touch screen the phone's own list picks the foods: the select lies over
+// the field, and the field shows what it picked.
+// With a mouse the list drops down from the field, over the sheet.
+test.describe('Feed Baby food choices with a mouse', () => {
+  test.use({ hasTouch: false });
+
+  // However many foods solids offers, they take one line of the sheet; the
+  // list drops down over the sheet and scrolls.
+  test('a long list of foods is one field, and its list scrolls', async ({ page }) => {
+    const { feed } = await setupWithChores(page);
+    const many = Array.from({ length: 24 }, (_, i) => `food ${i + 1}`);
+    await addSolids(page, feed, 'bites', many.join(', '));
+    await openFeedSheet(page, feed);
+    await chip(page, SOLIDS).click();
+    const sheet = page.locator('.bottom-sheet');
+    const before = await sheet.evaluate(el => el.scrollHeight);
+    expect((await foodField(page).boundingBox()).height).toBeLessThanOrEqual(46);
+    await expect(foodText(page)).toHaveText('Choose…');
+    await foodField(page).click();
+    await expect(foodField(page)).toHaveAttribute('aria-expanded', 'true');
+    const menu = foods(page).locator('.choice-menu');
+    await expect(menu).toBeVisible();
+    // It fits in the sheet's visible part, above its Log row.
+    const [sheetBox, menuBox, logBox] = [await sheet.boundingBox(), await menu.boundingBox(), await page.locator('.bottom-sheet .sheet-actions').boundingBox()];
+    expect(menuBox.y).toBeGreaterThanOrEqual(sheetBox.y);
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(logBox.y + 1);
+    // Tab out of the list closes it too.
+    await menu.locator('input').last().focus();
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeHidden();
+    await foodField(page).click();
+    await expect(menu).toBeVisible();
+    expect(await menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await menu.locator('input[value="food 20"]').click();
+    await menu.locator('input[value="food 2"]').click();
+    // Safari doesn't focus a checkbox it clicks: focus going nowhere keeps the
+    // list open, so the next tick lands in it.
+    await page.evaluate(() => document.activeElement.blur());
+    await expect(menu).toBeVisible();
+    // Picks show in the order solids offers them.
+    await expect(foodText(page)).toHaveText('food 2, food 20');
+    // Escape closes it, back on the field, and leaves the sheet open.
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(foodField(page)).toBeFocused();
+    await expect(sheet).toBeVisible();
+    await foodField(page).click();
+    await expect(menu).toBeVisible();
+    // A tap elsewhere closes it; the sheet is no longer than before.
+    await page.locator('.bottom-sheet .sheet-title, .bottom-sheet h2').first().click();
+    await expect(menu).toBeHidden();
+    await expect(foodField(page)).toHaveAttribute('aria-expanded', 'false');
+    expect(await sheet.evaluate(el => el.scrollHeight)).toBe(before);
+    const post = await saveLog(page);
+    expect(post.request().postDataJSON().indicatorChoiceLists).toEqual({ [SOLIDS]: ['food 2', 'food 20'] });
+  });
+});
+
+test.describe('Feed Baby food choices on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 402, height: 874 } });
+
+  test("the phone's own list picks several foods", async ({ page }) => {
+    const { feed } = await setupWithChores(page);
+    await addSolids(page, feed, 'bites', 'carrot, chicken, pear');
+    await openFeedSheet(page, feed);
+    if (await chip(page, FORMULA).getAttribute('aria-pressed') === 'true') await chip(page, FORMULA).click();
+    await chip(page, SOLIDS).click();
+    const select = foods(page).locator('select.indicator-choice-select');
+    await expect(foods(page)).toHaveClass(/indicator-choices--native/);
+    await expect(foods(page).locator('.choice-menu')).toHaveCount(0);
+    // The select covers the field, so a tap on the field reaches it.
+    const [field, over] = [await foodField(page).boundingBox(), await select.boundingBox()];
+    expect(over).toEqual(field);
+    expect(await select.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    })).toBe(true);
+    await select.selectOption(['carrot', 'pear']);
+    await expect(foodText(page)).toHaveText('carrot, pear');
+    await ownAmount(page, SOLIDS).fill('2');
+    const post = await saveLog(page);
+    expect(post.request().postDataJSON().indicatorChoiceLists).toEqual({ [SOLIDS]: ['carrot', 'pear'] });
+    expect((await latestFeed(page, feed)).indicatorChoiceLists).toEqual({ [SOLIDS]: ['carrot', 'pear'] });
+  });
+});
+
