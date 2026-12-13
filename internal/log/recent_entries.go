@@ -15,7 +15,7 @@ import (
 const recentEntryScan = 40
 
 // maxRecentEntries is how many recent entries a log sheet offers.
-const maxRecentEntries = 3
+const maxRecentEntries = 2
 
 // RecentEntry is one recent log of a type activity as the log sheet offers it
 // again: its types, each type's amount in the log's unit (indicatorVolumes,

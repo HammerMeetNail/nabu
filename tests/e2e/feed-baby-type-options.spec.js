@@ -204,7 +204,8 @@ test.describe('Feed Baby types', () => {
 
     await openFeedSheet(page, feed);
     const chips = page.locator('.recent-entry-chip');
-    await expect(chips).toHaveText([`${FORMULA} 90 mL`, `${SOLIDS} 3 bites`, `${FORMULA} 120 mL`]);
+    // The two latest feeds; the oldest (formula 120 mL) isn't offered.
+    await expect(chips).toHaveText([`${FORMULA} 90 mL`, `${SOLIDS} 3 bites`]);
     // Bare numbers are gone from a type activity.
     await expect(page.locator('[data-action="set-recent-volume"]')).toHaveCount(0);
 
@@ -221,10 +222,11 @@ test.describe('Feed Baby types', () => {
 
     // A formula entry fills formula's amount in the sheet's unit.
     await openFeedSheet(page, feed);
-    await page.locator('.recent-entry-chip', { hasText: '120 mL' }).click();
+    await expect(chips).toHaveText([`${SOLIDS} 3 bites`, `${FORMULA} 90 mL`]);
+    await page.locator('.recent-entry-chip', { hasText: '90 mL' }).click();
     await expect(chip(page, FORMULA)).toHaveAttribute('aria-pressed', 'true');
     await expect(chip(page, SOLIDS)).toHaveAttribute('aria-pressed', 'false');
-    await expect(volume(page, FORMULA)).toHaveValue('120');
+    await expect(volume(page, FORMULA)).toHaveValue('90');
     await closeSheet(page);
   });
 
