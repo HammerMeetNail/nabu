@@ -5,6 +5,7 @@ struct ActivityView: View {
     @Environment(AppEnvironment.self) var environment
     @State private var model: ActivityModel
     @State private var choreFilter: Set<Int> = []
+    @State private var memberFilter: Set<Int> = []
     @State private var showingFilter = false
     @FocusState private var searchFocused: Bool
 
@@ -27,7 +28,7 @@ struct ActivityView: View {
             // sub-views were removed there for low usage / visual noise).
             HistoryListView(
                 activityStore: activityStore, logStore: logStore,
-                model: model, choreFilter: $choreFilter
+                model: model, choreFilter: $choreFilter, memberFilter: $memberFilter
             )
             .navigationTitle("Activity")
             .toolbar {
@@ -39,7 +40,7 @@ struct ActivityView: View {
                         Button {
                             showingFilter = true
                         } label: {
-                            Image(systemName: choreFilter.isEmpty
+                            Image(systemName: choreFilter.isEmpty && memberFilter.isEmpty
                                 ? "line.3.horizontal.decrease.circle"
                                 : "line.3.horizontal.decrease.circle.fill")
                                 .symbolRenderingMode(.hierarchical)
@@ -59,7 +60,8 @@ struct ActivityView: View {
                 searchFocused = true
             }
             .sheet(isPresented: $showingFilter) {
-                ChoreFilterSheet(chores: state.chores, selected: $choreFilter)
+                ActivityFilterSheet(chores: state.chores, members: activityFilterMembers(state.authorMembers),
+                                    selected: $choreFilter, selectedMembers: $memberFilter)
             }
         }
         .task(id: state.currentTab.title + ":" + model.query) {
@@ -80,6 +82,7 @@ struct HistoryListView: View {
     let logStore: LogStore
     var model: ActivityModel
     @Binding var choreFilter: Set<Int>
+    @Binding var memberFilter: Set<Int>
     @Environment(AppState.self) var state
 
     @State private var selectedLog: ChoreLog?
@@ -178,10 +181,11 @@ struct HistoryListView: View {
         if isSearching {
             return "No activity matches your search."
         }
-        if !choreFilter.isEmpty {
-            return model.hasMore
-                ? "No matching activity in this time range. Load more to look further back."
-                : "No activity matches the selected chores."
+        if !choreFilter.isEmpty || !memberFilter.isEmpty {
+            if model.hasMore { return "No matching activity in this time range. Load more to look further back." }
+            if memberFilter.isEmpty { return "No activity matches the selected chores." }
+            if choreFilter.isEmpty { return "No activity matches the selected people." }
+            return "No activity matches the selected filters."
         }
         if model.hasMore { return "No activity in this time range. Load more to look further back." }
         return model.logs.isEmpty ? "No completed chores yet." : nil
@@ -215,7 +219,9 @@ struct HistoryListView: View {
         if let results = model.searchResults {
             source = results
         } else {
-            source = filterLogsByChores(pendingRows() + model.logs, selected: choreFilter)
+            source = filterLogsByMembers(
+                filterLogsByChores(pendingRows() + model.logs, selected: choreFilter),
+                selected: memberFilter)
         }
         var groups: [String: [ChoreLog]] = [:]
         for log in source {
@@ -471,19 +477,26 @@ struct DayNoteSheet: View {
     }
 }
 
-// MARK: - Chore Filter Sheet
+// MARK: - Activity Filter Sheet
 
-/// Multi-select chore filter presented from the Activity toolbar. Selection is
-/// additive: tapping "All activity" clears the filter, tapping a chore toggles
-/// it. Chores are listed in a single alphabetically-sorted list with large,
-/// tap-friendly rows.
-struct ChoreFilterSheet: View {
+/// Multi-select filter presented from the Activity toolbar. Selection is
+/// additive within each group: tapping "All activity" clears both filters,
+/// tapping a person or chore toggles it, and a log must match both groups
+/// when both have selections. People appear only when the household has more
+/// than one (`activityFilterMembers`); chores are alphabetically sorted.
+struct ActivityFilterSheet: View {
     let chores: [Chore]
+    let members: [Member]
     @Binding var selected: Set<Int>
+    @Binding var selectedMembers: Set<Int>
     @Environment(\.dismiss) private var dismiss
 
     private var sortedChores: [Chore] {
         chores.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func name(_ member: Member) -> String {
+        member.displayName.isEmpty ? member.email : member.displayName
     }
 
     var body: some View {
@@ -491,13 +504,14 @@ struct ChoreFilterSheet: View {
             List {
                 Button {
                     selected.removeAll()
+                    selectedMembers.removeAll()
                 } label: {
                     HStack {
                         Text("All activity")
                             .fontWeight(.semibold)
                             .foregroundColor(.primary)
                         Spacer()
-                        if selected.isEmpty {
+                        if selected.isEmpty && selectedMembers.isEmpty {
                             Image(systemName: "checkmark")
                                 .foregroundColor(.accentColor)
                         }
@@ -505,28 +519,59 @@ struct ChoreFilterSheet: View {
                     .padding(.vertical, 4)
                 }
 
-                ForEach(sortedChores) { chore in
-                    Button {
-                        if selected.contains(chore.id) {
-                            selected.remove(chore.id)
-                        } else {
-                            selected.insert(chore.id)
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text(chore.icon)
-                                .font(.title3)
-                                .frame(width: 28)
-                            Text(chore.name)
-                                .foregroundColor(.primary)
-                            Spacer()
-                            if selected.contains(chore.id) {
-                                Image(systemName: "checkmark")
-                                    .foregroundColor(.accentColor)
+                if !members.isEmpty {
+                    Section("People") {
+                        ForEach(members) { member in
+                            Button {
+                                if selectedMembers.contains(member.userId) {
+                                    selectedMembers.remove(member.userId)
+                                } else {
+                                    selectedMembers.insert(member.userId)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    MemberAvatar(name: name(member), colorHex: member.avatarColor, size: 28)
+                                    Text(name(member))
+                                        .foregroundColor(.primary)
+                                    Spacer()
+                                    if selectedMembers.contains(member.userId) {
+                                        Image(systemName: "checkmark")
+                                            .foregroundColor(.accentColor)
+                                    }
+                                }
+                                .padding(.vertical, 6)
                             }
+                            .accessibilityAddTraits(selectedMembers.contains(member.userId) ? .isSelected : [])
                         }
-                        .padding(.vertical, 6)
                     }
+                }
+
+                Section {
+                    ForEach(sortedChores) { chore in
+                        Button {
+                            if selected.contains(chore.id) {
+                                selected.remove(chore.id)
+                            } else {
+                                selected.insert(chore.id)
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(chore.icon)
+                                    .font(.title3)
+                                    .frame(width: 28)
+                                Text(chore.name)
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if selected.contains(chore.id) {
+                                    Image(systemName: "checkmark")
+                                        .foregroundColor(.accentColor)
+                                }
+                            }
+                            .padding(.vertical, 6)
+                        }
+                    }
+                } header: {
+                    if !members.isEmpty { Text("Activities") }
                 }
             }
             .navigationTitle("Filter activity")

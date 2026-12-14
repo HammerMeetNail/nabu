@@ -274,3 +274,20 @@ func filterLogsByChores(_ logs: [ChoreLog], selected: Set<Int>) -> [ChoreLog] {
     guard !selected.isEmpty else { return logs }
     return logs.filter { selected.contains($0.choreId) }
 }
+
+/// Filters history logs by who logged them, with the same additive semantics
+/// as `filterLogsByChores`: nothing selected shows everyone's logs. Combined
+/// with the chore filter, a log must match both (PWA `renderHistoryView`).
+func filterLogsByMembers(_ logs: [ChoreLog], selected: Set<Int>) -> [ChoreLog] {
+    guard !selected.isEmpty else { return logs }
+    return logs.filter { selected.contains($0.userId) }
+}
+
+/// The people Activity can be filtered by: current members, then former
+/// members who left logs behind. A household of one has nobody to choose
+/// between, so it lists no one (PWA `historyFilterMembers`).
+func activityFilterMembers(_ members: [Member]) -> [Member] {
+    var seen = Set<Int>()
+    let people = members.filter { seen.insert($0.userId).inserted }
+    return people.count > 1 ? people : []
+}

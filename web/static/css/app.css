@@ -1120,6 +1120,15 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--primary);
 }
 
+.hist-filter-heading {
+  margin: 6px 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
 .hist-filter-chip-icon {
   font-size: 18px;
   line-height: 1;

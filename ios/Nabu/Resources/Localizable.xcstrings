@@ -120,6 +120,9 @@
     "Account" : {
 
     },
+    "Activities" : {
+
+    },
     "Activity" : {
 
     },
@@ -925,6 +928,9 @@
 
     },
     "Owners and admins" : {
+
+    },
+    "People" : {
 
     },
     "PIN" : {

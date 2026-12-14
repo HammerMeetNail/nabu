@@ -161,20 +161,50 @@ export function renderTodayView(state) {
   </div>`;
 }
 
+// historyFilterMembers lists the people Activity can be filtered by: current
+// members, then former members who left logs behind. A household of one has
+// nobody to choose between, so it lists no one.
+export function historyFilterMembers(state) {
+  const seen = new Set();
+  const people = [];
+  for (const m of [...(state.members || []), ...(state.historicalMembers || [])]) {
+    if (m?.userId == null || seen.has(m.userId)) continue;
+    seen.add(m.userId);
+    people.push(m);
+  }
+  return people.length > 1 ? people : [];
+}
+
 export function renderHistoryFilter(state) {
   const filter = state.historyChoreFilter;
+  const userFilter = state.historyUserFilter;
   const chores = state.chores || [];
   const sorted = [...chores].sort((a, b) =>
     (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+  const people = historyFilterMembers(state);
   const open = state.historyFilterOpen;
 
-  // Empty/null filter = show everything, with nothing highlighted. Selecting
-  // chores narrows the view to only those chores (additive).
+  // Empty/null filters = show everything, with nothing highlighted. Selecting
+  // chores or people narrows the view (additive within each group).
   const hasFilter = Array.isArray(filter) && filter.length > 0;
-  const allActive = !hasFilter;
+  const hasUserFilter = Array.isArray(userFilter) && userFilter.length > 0;
+  const allActive = !hasFilter && !hasUserFilter;
   let html = '<div class="hist-filter-fab">';
   html += `<div class="hist-filter-chips${open ? ' hist-filter-chips--open' : ''}">`;
   html += `<button type="button" class="hist-filter-chip hist-filter-all${allActive ? ' active' : ''}" data-action="history-filter-all">All activity</button>`;
+  if (people.length > 0) {
+    html += '<p class="hist-filter-heading">People</p>';
+    for (const m of people) {
+      const name = m.displayName || m.email || 'Someone';
+      const color = /^#[0-9A-Fa-f]{6}$/.test(m.avatarColor || '') ? m.avatarColor : '#19323C';
+      const active = hasUserFilter && userFilter.includes(m.userId);
+      html += `<button type="button" class="hist-filter-chip${active ? ' active' : ''}" data-action="history-filter-user" data-user-id="${escapeHTML(String(m.userId))}" aria-pressed="${active ? 'true' : 'false'}">
+      <span class="avatar-circle-sm" style="background:${escapeHTML(color)}" aria-hidden="true">${escapeHTML(name.charAt(0).toUpperCase())}</span>
+      <span class="hist-filter-chip-name">${escapeHTML(name)}</span>
+    </button>`;
+    }
+    html += '<p class="hist-filter-heading">Activities</p>';
+  }
   for (const c of sorted) {
     const active = hasFilter && filter.includes(c.id);
     html += `<button type="button" class="hist-filter-chip${active ? ' active' : ''}" data-action="history-filter-chore" data-chore-id="${c.id}" style="--chore-color:${c.color}">
@@ -183,7 +213,7 @@ export function renderHistoryFilter(state) {
     </button>`;
   }
   html += '</div>';
-  html += `<button type="button" class="hist-filter-btn${open ? ' hist-filter-btn--open' : ''}" data-action="toggle-history-filter" aria-expanded="${open ? 'true' : 'false'}" aria-label="Filter chores">`;
+  html += `<button type="button" class="hist-filter-btn${open ? ' hist-filter-btn--open' : ''}" data-action="toggle-history-filter" aria-expanded="${open ? 'true' : 'false'}" aria-label="Filter activity">`;
   html += '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>';
   html += '</button>';
   html += '</div>';
@@ -254,13 +284,18 @@ export function renderHistoryView(state) {
     rawDayGroups[rawDayGroups.length - 1].rows.push(row);
   }
 
-  // Apply chore filter. Empty/null = show everything.
-  const hasFilter = Array.isArray(filter) && filter.length > 0;
+  // Apply chore and member filters. Empty/null = show everything; a row must
+  // match both when both are set.
+  const choreFilter = Array.isArray(filter) && filter.length > 0 ? filter : null;
+  const userFilter = Array.isArray(state.historyUserFilter) && state.historyUserFilter.length > 0
+    ? state.historyUserFilter : null;
+  const hasFilter = !!(choreFilter || userFilter);
   const dayGroups = hasFilter
     ? rawDayGroups.map(g => ({
         date: g.date,
         label: g.label,
-        rows: g.rows.filter(r => filter.includes(r.choreId)),
+        rows: g.rows.filter(r => (!choreFilter || choreFilter.includes(r.choreId)) &&
+          (!userFilter || userFilter.includes(r.userId))),
       })).filter(g => g.rows.length > 0)
     : rawDayGroups;
 
@@ -273,8 +308,12 @@ export function renderHistoryView(state) {
       emptyMsg = '<p class="text-secondary">No completed chores yet.</p>';
     } else if (state.historyHasMore) {
       emptyMsg = '<p class="text-secondary">No matching activity in this time range. Load more to look further back.</p>';
-    } else {
+    } else if (!userFilter) {
       emptyMsg = '<p class="text-secondary">No activity matches the selected chores.</p>';
+    } else if (!choreFilter) {
+      emptyMsg = '<p class="text-secondary">No activity matches the selected people.</p>';
+    } else {
+      emptyMsg = '<p class="text-secondary">No activity matches the selected filters.</p>';
     }
     return `<div class="history-view">
       ${searchBar}
@@ -411,6 +450,7 @@ export function historyRow(state, l, memberMap) {
     pending: l._pending || false,
     logId: l.id,
     choreId: l.choreId,
+    userId: l.userId,
     date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
     dayLabel: d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
   };

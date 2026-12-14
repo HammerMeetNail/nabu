@@ -3,7 +3,7 @@ import { state, initState, setRenderer, setTopBar, setIdentityFlow, setLogFlow, 
 import { runAction } from "./actions.js";
 import { showToast } from "./toast.js";
 import { bootstrapIdentity, checkIdentity, changeIdentity, contextSnapshot, contextIsCurrent, resultIsCurrent, sameOrigin, storedIdentity, onExternalIdentityChange, clearBrowserIdentity } from "./browser-context.js";
-import { loadActivity, prepareActivity, setActivityChoreFilter } from "./activity-data.js";
+import { loadActivity, prepareActivity, setActivityChoreFilter, setActivityFilters, setActivityUserFilter } from "./activity-data.js";
 import { captureScope } from "./request-scope.js";
 import { loadStatsPage, loadStatsResource, loadStatsWidgets } from "./stats-data.js";
 import { loadRecentAmounts } from './recent-amounts.js';
@@ -2824,8 +2824,8 @@ export async function init() {
 
       case "history-filter-all": {
         e.preventDefault();
-        // Clear the filter: show all activity, nothing highlighted.
-        if (setActivityChoreFilter(state,null)) void loadActivityPage();
+        // Clear the filters: show all activity, nothing highlighted.
+        if (setActivityFilters(state,{chores:null,users:null})) void loadActivityPage();
         render(app);
         break;
       }
@@ -2850,6 +2850,20 @@ export async function init() {
           selected.splice(idx, 1);
         }
         if (setActivityChoreFilter(state,selected.length === 0 ? null : selected)) void loadActivityPage();
+        render(app);
+        break;
+      }
+
+      case "history-filter-user": {
+        e.preventDefault();
+        const userId = parseInt(actionEl.dataset.userId, 10);
+        if (!Number.isFinite(userId)) break;
+        // Additive, like the chore chips: an empty set shows everyone.
+        const selected = Array.isArray(state.historyUserFilter) ? [...state.historyUserFilter] : [];
+        const idx = selected.indexOf(userId);
+        if (idx === -1) selected.push(userId);
+        else selected.splice(idx, 1);
+        if (setActivityUserFilter(state,selected.length === 0 ? null : selected)) void loadActivityPage();
         render(app);
         break;
       }

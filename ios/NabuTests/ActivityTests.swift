@@ -134,6 +134,49 @@ final class ActivityTests: XCTestCase {
         XCTAssertTrue(result.isEmpty)
     }
 
+    // MARK: - Member filter (additive selection)
+
+    private func makeLog(id: Int, choreId: Int, userId: Int) -> ChoreLog {
+        ChoreLog(id: id, householdId: 1, userId: userId, choreId: choreId,
+                 completedAt: Date(), note: "", indicators: [],
+                 slotHour: nil, createdAt: Date(), volumeML: nil,
+                 indicatorVolumes: nil)
+    }
+
+    private func member(_ id: Int, _ name: String) -> Member {
+        Member(userId: id, email: "\(id)@test.com", displayName: name,
+               avatarColor: "#123456", emailVerified: true, role: "member")
+    }
+
+    func testMemberFilterEmptySelectionReturnsAll() {
+        let logs = [makeLog(id: 1, choreId: 1, userId: 1), makeLog(id: 2, choreId: 1, userId: 2)]
+        XCTAssertEqual(filterLogsByMembers(logs, selected: []).count, 2)
+    }
+
+    func testMemberFilterIsAdditive() {
+        let logs = [makeLog(id: 1, choreId: 1, userId: 1), makeLog(id: 2, choreId: 1, userId: 2),
+                    makeLog(id: 3, choreId: 1, userId: 3)]
+        XCTAssertEqual(filterLogsByMembers(logs, selected: [2]).map(\.id), [2])
+        XCTAssertEqual(filterLogsByMembers(logs, selected: [1, 3]).map(\.id), [1, 3])
+    }
+
+    func testMemberAndChoreFiltersMustBothMatch() {
+        let logs = [makeLog(id: 1, choreId: 1, userId: 1), makeLog(id: 2, choreId: 2, userId: 2),
+                    makeLog(id: 3, choreId: 1, userId: 2)]
+        let result = filterLogsByMembers(filterLogsByChores(logs, selected: [1]), selected: [2])
+        XCTAssertEqual(result.map(\.id), [3])
+    }
+
+    func testFilterMembersListsNobodyForAHouseholdOfOne() {
+        XCTAssertTrue(activityFilterMembers([member(1, "Ann")]).isEmpty)
+        XCTAssertTrue(activityFilterMembers([]).isEmpty)
+    }
+
+    func testFilterMembersKeepsOrderAndDropsDuplicates() {
+        let people = activityFilterMembers([member(1, "Ann"), member(2, "Bo"), member(1, "Ann"), member(3, "Cy")])
+        XCTAssertEqual(people.map(\.userId), [1, 2, 3])
+    }
+
     // MARK: - Household CSV export
 
     @MainActor

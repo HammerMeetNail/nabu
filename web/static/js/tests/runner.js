@@ -894,6 +894,65 @@ describe("Historical household members", () => {
   });
 });
 
+describe("Activity member filter", () => {
+  const base = () => ({
+    chores: [{ id: 1, name: "Feed", icon: "🍼", color: "#000000" }, { id: 2, name: "Walk", icon: "🐕", color: "#111111" }],
+    members: [{ userId: 1, displayName: "Ann", avatarColor: "#123456" }, { userId: 2, displayName: "<b>Bo</b>" }],
+    historicalMembers: [{ userId: 3, displayName: "Cy" }],
+    historyFilterOpen: true,
+    historyLogs: [
+      { id: 10, choreId: 1, userId: 1, completedAt: "2026-07-02T10:00:00Z" },
+      { id: 11, choreId: 2, userId: 2, completedAt: "2026-07-02T11:00:00Z" },
+      { id: 12, choreId: 1, userId: 3, completedAt: "2026-07-02T12:00:00Z" },
+    ],
+  });
+
+  it("lists current and former members as escaped chips", async () => {
+    const { renderHistoryView } = await import("../today.js");
+    const html = renderHistoryView(base());
+    assert.equal((html.match(/data-action="history-filter-user"/g) || []).length, 3);
+    assert.ok(html.includes('data-user-id="3"'));
+    assert.ok(html.includes("&lt;b&gt;Bo&lt;/b&gt;"));
+    assert.ok(!html.includes("<b>Bo</b>"));
+  });
+
+  it("hides the people section for a household of one", async () => {
+    const { renderHistoryView } = await import("../today.js");
+    const html = renderHistoryView({ ...base(), members: [{ userId: 1, displayName: "Ann" }], historicalMembers: [] });
+    assert.ok(!html.includes("history-filter-user"));
+    assert.ok(!html.includes("hist-filter-heading"));
+  });
+
+  it("shows only the selected people's rows, combined with the chore filter", async () => {
+    const { renderHistoryView } = await import("../today.js");
+    let html = renderHistoryView({ ...base(), historyUserFilter: [1, 3] });
+    assert.ok(html.includes('data-key="log-10"') && html.includes('data-key="log-12"'));
+    assert.ok(!html.includes('data-key="log-11"'));
+    assert.ok(!/hist-filter-all active/.test(html));
+    html = renderHistoryView({ ...base(), historyUserFilter: [1, 3], historyChoreFilter: [2] });
+    assert.ok(!html.includes('data-key="log-'));
+    assert.ok(html.includes("No activity matches the selected filters."));
+    html = renderHistoryView({ ...base(), historyUserFilter: [99] });
+    assert.ok(html.includes("No activity matches the selected people."));
+  });
+
+  it("keeps the page boundary and clears both filters together", async () => {
+    const { createAppState } = await import("../state.js");
+    const { setActivityUserFilter, setActivityFilters } = await import("../activity-data.js");
+    const state = createAppState();
+    state.historyBefore = "2026-09-01";
+    state.historyLogs = [{ id: 1 }];
+    assert.ok(!setActivityUserFilter(state, [2]));
+    assert.deepEqual(state.historyUserFilter, [2]);
+    assert.equal(state.historyBefore, "2026-09-01");
+    assert.deepEqual(state.historyLogs, [{ id: 1 }]);
+    state.historyChoreFilter = [5];
+    setActivityFilters(state, { chores: null, users: null });
+    assert.equal(state.historyChoreFilter, null);
+    assert.equal(state.historyUserFilter, null);
+  });
+});
+
 describe("Subject tagging (Phase 5.5)", () => {
   it("chore sheet renders a subjects field with existing tags", async () => {
     const { renderChoreSheet } = await import("../chores.js");

@@ -2,12 +2,17 @@ import { loadHistory, loadMoreHistory } from "./today.js";
 import { captureScope } from "./request-scope.js";
 import { localDateStr } from "./utils.js";
 
-function query(state) { return [(state.historySearch || "").trim(), [...(state.historyChoreFilter || [])].sort()]; }
-export function setActivityChoreFilter(state, filter) {
+function query(state) {
+  return [(state.historySearch || "").trim(), [...(state.historyChoreFilter || [])].sort(), [...(state.historyUserFilter || [])].sort()];
+}
+export function setActivityChoreFilter(state, filter) { return setActivityFilters(state, { chores: filter }); }
+export function setActivityUserFilter(state, filter) { return setActivityFilters(state, { users: filter }); }
+export function setActivityFilters(state, { chores = state.historyChoreFilter, users = state.historyUserFilter } = {}) {
   const reload = state.historyLoading && !state.historyBefore;
-  state.historyChoreFilter = filter;
+  state.historyChoreFilter = chores;
+  state.historyUserFilter = users;
   captureScope(state, "activity");
-  // Chore selection filters the loaded rows locally. Keep the page boundary,
+  // Chore and member selection filter the loaded rows locally. Keep the page boundary,
   // but release loading state owned by any now-obsolete request.
   state.historyQuery = JSON.stringify(query(state));
   state.historyLoading = false;
