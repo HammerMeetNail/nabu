@@ -1,7 +1,9 @@
 // tests/e2e/history-filter-member.spec.js
 // Filtering Activity by who logged it: the filter lists the household's
 // people, narrows the rows to the ones selected, combines with the chore
-// filter, and "All activity" clears both. A household of one lists no one.
+// filter, and "All activity" clears both. People and Activities are sections
+// that fold (People starts folded); a folded section counts its selections.
+// A household of one lists no one and has no sections.
 
 import { test, expect } from '@playwright/test';
 
@@ -70,9 +72,18 @@ test.describe('Activity filter by member', () => {
     await openActivityFilter(owner);
     await expect(owner.locator('.hist-row')).toHaveCount(2);
 
+    // People starts folded, Activities unfolded.
+    const peopleSection = owner.locator('.hist-filter-section[data-section="people"]');
+    await expect(peopleSection).toHaveAttribute('aria-expanded', 'false');
+    await expect(owner.locator('.hist-filter-section[data-section="chores"]')).toHaveAttribute('aria-expanded', 'true');
     const people = owner.locator('.hist-filter-chip[data-action="history-filter-user"]');
+    await expect(people.first()).toBeHidden();
+    await expect(owner.locator(`.hist-filter-chip[data-chore-id="${chores[0].id}"]`)).toBeVisible();
+
+    await peopleSection.click();
+    await expect(peopleSection).toHaveAttribute('aria-expanded', 'true');
     await expect(people).toHaveCount(2);
-    await expect(owner.locator('.hist-filter-heading', { hasText: 'People' })).toBeVisible();
+    await expect(people.first()).toBeVisible();
 
     const memberChip = owner.locator(`.hist-filter-chip[data-user-id="${memberId}"]`);
     await memberChip.click();
@@ -98,7 +109,29 @@ test.describe('Activity filter by member', () => {
     await expect(owner.locator(`.hist-row[data-log-id="${ownerLog.id}"]`)).toBeVisible();
 
     await memberChip.click();
+
+    // Folding People keeps its selection: the header counts it and the rows
+    // stay filtered.
+    await peopleSection.click();
+    await expect(memberChip).toBeHidden();
+    await expect(peopleSection.locator('.hist-filter-section-count')).toHaveText('1 selected');
+    await expect(owner.locator('.hist-row')).toHaveCount(0);
+
+    // Closing and reopening the panel keeps how the sections were folded.
+    await owner.locator('.hist-filter-btn').click();
+    await owner.locator('.hist-filter-btn').click();
+    await expect(peopleSection).toHaveAttribute('aria-expanded', 'false');
+
+    // Folding Activities hides the chores and counts the chore selection.
+    const choresSection = owner.locator('.hist-filter-section[data-section="chores"]');
+    await choresSection.click();
+    await expect(owner.locator(`.hist-filter-chip[data-chore-id="${chores[0].id}"]`)).toBeHidden();
+    await expect(choresSection.locator('.hist-filter-section-count')).toHaveText('1 selected');
+
     await owner.locator('.hist-filter-all').click();
+    await expect(peopleSection.locator('.hist-filter-section-count')).toHaveCount(0);
+    await expect(choresSection.locator('.hist-filter-section-count')).toHaveCount(0);
+    await choresSection.click();
     await expect(owner.locator('.hist-filter-all')).toHaveClass(/active/);
     await expect(owner.locator('.hist-filter-chip.active')).toHaveCount(1);
     await expect(owner.locator('.hist-row')).toHaveCount(2);
@@ -111,6 +144,7 @@ test.describe('Activity filter by member', () => {
     await owner.reload();
     await owner.waitForSelector('.home-grid', { timeout: 15000 });
     await openActivityFilter(owner);
+    await owner.locator('.hist-filter-section[data-section="people"]').click();
     await owner.locator(`.hist-filter-chip[data-user-id="${memberId}"]`).click();
     await expect(owner.locator('.hist-row')).toHaveCount(0);
     await expect(owner.locator('text=No activity matches the selected people.')).toBeVisible();
@@ -128,6 +162,6 @@ test.describe('Activity filter by member', () => {
     await openActivityFilter(page);
     await expect(page.locator('.hist-filter-chip[data-action="history-filter-chore"]').first()).toBeVisible();
     await expect(page.locator('.hist-filter-chip[data-action="history-filter-user"]')).toHaveCount(0);
-    await expect(page.locator('.hist-filter-heading')).toHaveCount(0);
+    await expect(page.locator('.hist-filter-section')).toHaveCount(0);
   });
 });

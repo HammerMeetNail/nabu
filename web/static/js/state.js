@@ -53,6 +53,7 @@ export function createAppState() {
     historyChoreFilter: null,  // null = show all, []string = filtered chore IDs
     historyUserFilter: null,   // null = everyone, []number = filtered member user IDs
     historyFilterOpen: false,  // filter dropdown starts closed
+    historyFilterSections: { people: false, chores: true }, // which filter sections are unfolded
     historySearch: "",         // text search across note/title (empty = off)
     historyLogs: [],
     historyHasMore: false,

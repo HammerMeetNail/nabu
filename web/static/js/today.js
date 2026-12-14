@@ -175,6 +175,18 @@ export function historyFilterMembers(state) {
   return people.length > 1 ? people : [];
 }
 
+// renderHistoryFilterSection is one foldable section of the Activity filter
+// panel: a header that shows how many of its items are selected, and its
+// chips, which stay in the page (hidden) while it's folded.
+function renderHistoryFilterSection(key, label, open, selected, chips) {
+  const count = selected > 0 ? `<span class="hist-filter-section-count">${selected} selected</span>` : '';
+  return `<button type="button" class="hist-filter-section${open ? ' hist-filter-section--open' : ''}" data-key="filter-section-${key}" data-action="toggle-history-filter-section" data-section="${key}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="hist-filter-group-${key}">
+      <span class="hist-filter-section-label">${label}</span>${count}
+      <svg class="hist-filter-section-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    <div class="hist-filter-group" id="hist-filter-group-${key}" data-key="filter-group-${key}"${open ? '' : ' hidden'}>${chips}</div>`;
+}
+
 export function renderHistoryFilter(state) {
   const filter = state.historyChoreFilter;
   const userFilter = state.historyUserFilter;
@@ -192,25 +204,32 @@ export function renderHistoryFilter(state) {
   let html = '<div class="hist-filter-fab">';
   html += `<div class="hist-filter-chips${open ? ' hist-filter-chips--open' : ''}">`;
   html += `<button type="button" class="hist-filter-chip hist-filter-all${allActive ? ' active' : ''}" data-action="history-filter-all">All activity</button>`;
-  if (people.length > 0) {
-    html += '<p class="hist-filter-heading">People</p>';
-    for (const m of people) {
-      const name = m.displayName || m.email || 'Someone';
-      const color = /^#[0-9A-Fa-f]{6}$/.test(m.avatarColor || '') ? m.avatarColor : '#19323C';
-      const active = hasUserFilter && userFilter.includes(m.userId);
-      html += `<button type="button" class="hist-filter-chip${active ? ' active' : ''}" data-action="history-filter-user" data-user-id="${escapeHTML(String(m.userId))}" aria-pressed="${active ? 'true' : 'false'}">
-      <span class="avatar-circle-sm" style="background:${escapeHTML(color)}" aria-hidden="true">${escapeHTML(name.charAt(0).toUpperCase())}</span>
-      <span class="hist-filter-chip-name">${escapeHTML(name)}</span>
-    </button>`;
-    }
-    html += '<p class="hist-filter-heading">Activities</p>';
-  }
-  for (const c of sorted) {
+  const choreChips = sorted.map(c => {
     const active = hasFilter && filter.includes(c.id);
-    html += `<button type="button" class="hist-filter-chip${active ? ' active' : ''}" data-action="history-filter-chore" data-chore-id="${c.id}" style="--chore-color:${c.color}">
+    return `<button type="button" class="hist-filter-chip${active ? ' active' : ''}" data-action="history-filter-chore" data-chore-id="${c.id}" style="--chore-color:${c.color}">
       <span class="hist-filter-chip-icon">${escapeHTML(c.icon)}</span>
       <span class="hist-filter-chip-name">${escapeHTML(c.name)}</span>
     </button>`;
+  }).join('');
+  if (people.length > 0) {
+    // With people to choose between, People and Activities are sections
+    // that fold, so a long list of either doesn't push the other out of reach.
+    const sections = { people: false, chores: true, ...(state.historyFilterSections || {}) };
+    const peopleChips = people.map(m => {
+      const name = m.displayName || m.email || 'Someone';
+      const color = /^#[0-9A-Fa-f]{6}$/.test(m.avatarColor || '') ? m.avatarColor : '#19323C';
+      const active = hasUserFilter && userFilter.includes(m.userId);
+      return `<button type="button" class="hist-filter-chip${active ? ' active' : ''}" data-action="history-filter-user" data-user-id="${escapeHTML(String(m.userId))}" aria-pressed="${active ? 'true' : 'false'}">
+      <span class="avatar-circle-sm" style="background:${escapeHTML(color)}" aria-hidden="true">${escapeHTML(name.charAt(0).toUpperCase())}</span>
+      <span class="hist-filter-chip-name">${escapeHTML(name)}</span>
+    </button>`;
+    }).join('');
+    const selectedPeople = hasUserFilter ? people.filter(m => userFilter.includes(m.userId)).length : 0;
+    const selectedChores = hasFilter ? sorted.filter(c => filter.includes(c.id)).length : 0;
+    html += renderHistoryFilterSection('people', 'People', sections.people, selectedPeople, peopleChips);
+    html += renderHistoryFilterSection('chores', 'Activities', sections.chores, selectedChores, choreChips);
+  } else {
+    html += choreChips;
   }
   html += '</div>';
   html += `<button type="button" class="hist-filter-btn${open ? ' hist-filter-btn--open' : ''}" data-action="toggle-history-filter" aria-expanded="${open ? 'true' : 'false'}" aria-label="Filter activity">`;

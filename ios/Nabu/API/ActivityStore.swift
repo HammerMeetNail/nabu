@@ -283,6 +283,14 @@ func filterLogsByMembers(_ logs: [ChoreLog], selected: Set<Int>) -> [ChoreLog] {
     return logs.filter { selected.contains($0.userId) }
 }
 
+/// Which sections of the Activity filter are unfolded. People starts folded
+/// so a long list of people doesn't push the chores down (PWA
+/// `historyFilterSections`); selections in a folded section still apply.
+struct ActivityFilterSections: Equatable {
+    var people = false
+    var chores = true
+}
+
 /// The people Activity can be filtered by: current members, then former
 /// members who left logs behind. A household of one has nobody to choose
 /// between, so it lists no one (PWA `historyFilterMembers`).

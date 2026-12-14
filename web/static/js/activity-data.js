@@ -1,6 +1,25 @@
 import { loadHistory, loadMoreHistory } from "./today.js";
 import { captureScope } from "./request-scope.js";
 import { localDateStr } from "./utils.js";
+import { registerActions } from "./actions.js";
+import { state as appState, rerender } from "./app-core.js";
+
+const FILTER_SECTIONS = ["people", "chores"];
+// Folds or unfolds one section of the Activity filter panel. Only the panel's
+// layout changes: the selections in a folded section still apply.
+export function toggleActivityFilterSection(state, section) {
+  if (!FILTER_SECTIONS.includes(section)) return;
+  const sections = { people: false, chores: true, ...(state.historyFilterSections || {}) };
+  state.historyFilterSections = { ...sections, [section]: !sections[section] };
+}
+
+registerActions("click", {
+  "toggle-history-filter-section"(event, el) {
+    event.preventDefault();
+    toggleActivityFilterSection(appState, el.dataset.section);
+    rerender();
+  },
+});
 
 function query(state) {
   return [(state.historySearch || "").trim(), [...(state.historyChoreFilter || [])].sort(), [...(state.historyUserFilter || [])].sort()];

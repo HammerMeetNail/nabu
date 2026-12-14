@@ -1120,13 +1120,62 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--primary);
 }
 
-.hist-filter-heading {
-  margin: 6px 4px 0;
+.hist-filter-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hist-filter-section:active {
+  background: color-mix(in srgb, var(--text-primary) 6%, var(--surface));
+}
+
+.hist-filter-section-label {
+  flex: 1;
+}
+
+.hist-filter-section-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hist-filter-section-chevron {
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+
+.hist-filter-section--open .hist-filter-section-chevron {
+  transform: none;
+}
+
+.hist-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hist-filter-group[hidden] {
+  display: none;
 }
 
 .hist-filter-chip-icon {

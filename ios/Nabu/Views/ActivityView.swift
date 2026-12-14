@@ -6,6 +6,7 @@ struct ActivityView: View {
     @State private var model: ActivityModel
     @State private var choreFilter: Set<Int> = []
     @State private var memberFilter: Set<Int> = []
+    @State private var filterSections = ActivityFilterSections()
     @State private var showingFilter = false
     @FocusState private var searchFocused: Bool
 
@@ -61,7 +62,8 @@ struct ActivityView: View {
             }
             .sheet(isPresented: $showingFilter) {
                 ActivityFilterSheet(chores: state.chores, members: activityFilterMembers(state.authorMembers),
-                                    selected: $choreFilter, selectedMembers: $memberFilter)
+                                    selected: $choreFilter, selectedMembers: $memberFilter,
+                                    sections: $filterSections)
             }
         }
         .task(id: state.currentTab.title + ":" + model.query) {
@@ -484,11 +486,14 @@ struct DayNoteSheet: View {
 /// tapping a person or chore toggles it, and a log must match both groups
 /// when both have selections. People appear only when the household has more
 /// than one (`activityFilterMembers`); chores are alphabetically sorted.
+/// With people listed, People and Activities fold (`ActivityFilterSections`),
+/// and a folded section's header counts its selections.
 struct ActivityFilterSheet: View {
     let chores: [Chore]
     let members: [Member]
     @Binding var selected: Set<Int>
     @Binding var selectedMembers: Set<Int>
+    @Binding var sections: ActivityFilterSections
     @Environment(\.dismiss) private var dismiss
 
     private var sortedChores: [Chore] {
@@ -520,58 +525,70 @@ struct ActivityFilterSheet: View {
                 }
 
                 if !members.isEmpty {
-                    Section("People") {
-                        ForEach(members) { member in
+                    Section {
+                        if sections.people {
+                            ForEach(members) { member in
+                                Button {
+                                    if selectedMembers.contains(member.userId) {
+                                        selectedMembers.remove(member.userId)
+                                    } else {
+                                        selectedMembers.insert(member.userId)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        MemberAvatar(name: name(member), colorHex: member.avatarColor, size: 28)
+                                        Text(name(member))
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                        if selectedMembers.contains(member.userId) {
+                                            Image(systemName: "checkmark")
+                                                .foregroundColor(.accentColor)
+                                        }
+                                    }
+                                    .padding(.vertical, 6)
+                                }
+                                .accessibilityAddTraits(selectedMembers.contains(member.userId) ? .isSelected : [])
+                            }
+                        }
+                    } header: {
+                        FilterSectionHeader(
+                            title: "People", expanded: $sections.people,
+                            selectedCount: members.filter { selectedMembers.contains($0.userId) }.count)
+                    }
+                }
+
+                Section {
+                    if members.isEmpty || sections.chores {
+                        ForEach(sortedChores) { chore in
                             Button {
-                                if selectedMembers.contains(member.userId) {
-                                    selectedMembers.remove(member.userId)
+                                if selected.contains(chore.id) {
+                                    selected.remove(chore.id)
                                 } else {
-                                    selectedMembers.insert(member.userId)
+                                    selected.insert(chore.id)
                                 }
                             } label: {
                                 HStack(spacing: 12) {
-                                    MemberAvatar(name: name(member), colorHex: member.avatarColor, size: 28)
-                                    Text(name(member))
+                                    Text(chore.icon)
+                                        .font(.title3)
+                                        .frame(width: 28)
+                                    Text(chore.name)
                                         .foregroundColor(.primary)
                                     Spacer()
-                                    if selectedMembers.contains(member.userId) {
+                                    if selected.contains(chore.id) {
                                         Image(systemName: "checkmark")
                                             .foregroundColor(.accentColor)
                                     }
                                 }
                                 .padding(.vertical, 6)
                             }
-                            .accessibilityAddTraits(selectedMembers.contains(member.userId) ? .isSelected : [])
-                        }
-                    }
-                }
-
-                Section {
-                    ForEach(sortedChores) { chore in
-                        Button {
-                            if selected.contains(chore.id) {
-                                selected.remove(chore.id)
-                            } else {
-                                selected.insert(chore.id)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text(chore.icon)
-                                    .font(.title3)
-                                    .frame(width: 28)
-                                Text(chore.name)
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if selected.contains(chore.id) {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(.accentColor)
-                                }
-                            }
-                            .padding(.vertical, 6)
                         }
                     }
                 } header: {
-                    if !members.isEmpty { Text("Activities") }
+                    if !members.isEmpty {
+                        FilterSectionHeader(
+                            title: "Activities", expanded: $sections.chores,
+                            selectedCount: sortedChores.filter { selected.contains($0.id) }.count)
+                    }
                 }
             }
             .navigationTitle("Filter activity")
@@ -582,6 +599,44 @@ struct ActivityFilterSheet: View {
                 }
             }
         }
+    }
+}
+
+/// A foldable section header in the Activity filter: tapping it folds or
+/// unfolds the section, and it shows how many of the section's items are
+/// selected (PWA `renderHistoryFilterSection`).
+struct FilterSectionHeader: View {
+    let title: LocalizedStringKey
+    @Binding var expanded: Bool
+    let selectedCount: Int
+
+    var body: some View {
+        Button {
+            withAnimation { expanded.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                Spacer()
+                if selectedCount > 0 {
+                    Text("\(selectedCount) selected")
+                        .font(.caption2)
+                        .fontWeight(.semibold)
+                        .textCase(nil)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor)
+                        .clipShape(Capsule())
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(.secondary)
+        .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
     }
 }
 

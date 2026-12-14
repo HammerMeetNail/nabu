@@ -920,7 +920,38 @@ describe("Activity member filter", () => {
     const { renderHistoryView } = await import("../today.js");
     const html = renderHistoryView({ ...base(), members: [{ userId: 1, displayName: "Ann" }], historicalMembers: [] });
     assert.ok(!html.includes("history-filter-user"));
-    assert.ok(!html.includes("hist-filter-heading"));
+    assert.ok(!html.includes("hist-filter-section"));
+    assert.ok(!html.includes("hist-filter-group"));
+  });
+
+  it("folds People and unfolds Activities by default, counting a folded section's selections", async () => {
+    const { renderHistoryView } = await import("../today.js");
+    const { createAppState } = await import("../state.js");
+    const defaults = createAppState().historyFilterSections;
+    let html = renderHistoryView({ ...base(), historyFilterSections: defaults, historyUserFilter: [1, 3] });
+    assert.match(html, /data-section="people" aria-expanded="false"/);
+    assert.match(html, /id="hist-filter-group-people" data-key="filter-group-people" hidden>/);
+    assert.match(html, /data-section="chores" aria-expanded="true"/);
+    assert.match(html, /id="hist-filter-group-chores" data-key="filter-group-chores">/);
+    assert.ok(html.includes("2 selected"));
+    // A folded section's selections still filter the rows.
+    assert.ok(!html.includes('data-key="log-11"'));
+    html = renderHistoryView({ ...base(), historyFilterSections: { people: true, chores: false }, historyChoreFilter: [1] });
+    assert.match(html, /data-section="people" aria-expanded="true"/);
+    assert.match(html, /id="hist-filter-group-chores" data-key="filter-group-chores" hidden>/);
+    assert.ok(html.includes("1 selected"));
+  });
+
+  it("toggles one filter section at a time and ignores unknown ones", async () => {
+    const { createAppState } = await import("../state.js");
+    const { toggleActivityFilterSection } = await import("../activity-data.js");
+    const state = createAppState();
+    toggleActivityFilterSection(state, "people");
+    assert.deepEqual(state.historyFilterSections, { people: true, chores: true });
+    toggleActivityFilterSection(state, "chores");
+    assert.deepEqual(state.historyFilterSections, { people: true, chores: false });
+    toggleActivityFilterSection(state, "__proto__");
+    assert.deepEqual(state.historyFilterSections, { people: true, chores: false });
   });
 
   it("shows only the selected people's rows, combined with the chore filter", async () => {

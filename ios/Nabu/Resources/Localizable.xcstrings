@@ -81,6 +81,9 @@
     "%lld pending save%@" : {
 
     },
+    "%lld selected" : {
+
+    },
     "%lld/%lld used" : {
 
     },
@@ -262,6 +265,9 @@
 
     },
     "Cluster feeding = 2+ feeds within 2 hours." : {
+
+    },
+    "Collapsed" : {
 
     },
     "Color" : {
@@ -472,6 +478,9 @@
 
     },
     "Everything Nabu keeps about you, as a JSON file, or just the logs you recorded, as CSV." : {
+
+    },
+    "Expanded" : {
 
     },
     "Expires %@" : {

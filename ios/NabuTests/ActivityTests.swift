@@ -177,6 +177,13 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(people.map(\.userId), [1, 2, 3])
     }
 
+    func testFilterSectionsFoldPeopleAndUnfoldActivitiesByDefault() {
+        // Mirrors the PWA's historyFilterSections default.
+        let sections = ActivityFilterSections()
+        XCTAssertFalse(sections.people)
+        XCTAssertTrue(sections.chores)
+    }
+
     // MARK: - Household CSV export
 
     @MainActor
