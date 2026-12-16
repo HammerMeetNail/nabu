@@ -1,5 +1,5 @@
 # Build stage
-FROM docker.io/library/golang:1.27.5-alpine AS builder
+FROM docker.io/library/golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 
 WORKDIR /build
 
@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOCACHE=/tmp/go-build go build \
     && rm -rf /tmp/go-build
 
 # Runtime stage
-FROM docker.io/library/alpine:3.24
+FROM docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 WORKDIR /app
 

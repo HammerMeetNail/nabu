@@ -28,14 +28,14 @@ services:
       RATE_LIMIT_GLOBAL_MAX: "1000000"
       RATE_LIMIT_JOIN_MAX: "1000"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
   mailpit:
-    image: docker.io/axllent/mailpit:v1.32.0
+    image: docker.io/axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
   postgres:
-    image: docker.io/postgres:17-alpine
+    image: docker.io/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_DB: nabu
       POSTGRES_USER: nabu
@@ -46,4 +46,4 @@ services:
       timeout: 5s
       retries: 10
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"

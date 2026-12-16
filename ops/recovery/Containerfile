@@ -1,6 +1,6 @@
 # Match the live PostgreSQL major before adopting this image. Physical backups
 # require the same major; this image is prepared/tested for PostgreSQL 17 only.
-FROM docker.io/library/golang:1.27.5-alpine AS gosu-build
+FROM docker.io/library/golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS gosu-build
 ARG GOSU_VERSION=1.19
 ARG GOSU_SHA256=cd9719b775dbfedae53923c9b0dc792b66d42c51e0b36652ed6f747fbadc0164
 RUN apk add --no-cache curl \
@@ -14,7 +14,7 @@ RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /out/gosu . \
     && /out/gosu --version \
     && /out/gosu nobody id
 
-FROM docker.io/library/postgres:17.11-alpine AS pgbackrest-build
+FROM docker.io/library/postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0 AS pgbackrest-build
 ARG PGBACKREST_VERSION=2.59.1
 ARG PGBACKREST_SHA256=1cd522afc33b8ff846ef88c55dc238717c9c8817a4f6ca7c9f64887de9c7402d
 RUN apk add --no-cache build-base pkgconf meson ninja curl openssl-dev libxml2-dev libssh2-dev lz4-dev zstd-dev bzip2-dev zlib-dev \
@@ -27,7 +27,7 @@ RUN apk add --no-cache build-base pkgconf meson ninja curl openssl-dev libxml2-d
     && ninja -C /build/output \
     && meson test -C /build/output --suite smoke --print-errorlogs
 
-FROM docker.io/library/postgres:17.11-alpine
+FROM docker.io/library/postgres:17.11-alpine@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
 RUN apk upgrade --no-cache \
     && apk add --no-cache libxml2 libssh2 lz4-libs zstd-libs libbz2 \
     && mkdir -p /etc/pgbackrest /var/log/pgbackrest \
